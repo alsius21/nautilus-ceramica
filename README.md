@@ -4,6 +4,8 @@
 
 **Una llar digital serena per a la ceràmica, el procés i el lloc.**
 
+**[Visita el web de Nautilus Ceràmica](https://alsius21.github.io/nautilus-ceramica/)**
+
 [![Built with React](https://img.shields.io/badge/built%20with-React-149ECA?logo=react&logoColor=white)](https://react.dev/)
 [![Built with Vite+](https://img.shields.io/badge/built%20with-Vite%2B-646CFF?logo=vite&logoColor=white)](https://viteplus.dev/)
 [![Node.js 24+](https://img.shields.io/badge/node-24%2B-417E38?logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -23,7 +25,7 @@ El lloc és intencionadament petit i ràpid: sortida estàtica amb React i Vite+
 ## Idiomes
 
 - **Documentació del projecte:** català
-- **Idiomes del lloc web:** català (per defecte, a `/`), castellà (`/es/`) i anglès (`/en/`)
+- **Idiomes del lloc web:** [català](https://alsius21.github.io/nautilus-ceramica/) (per defecte), [castellà](https://alsius21.github.io/nautilus-ceramica/es/) i [anglès](https://alsius21.github.io/nautilus-ceramica/en/)
 
 ## Tecnologies
 
