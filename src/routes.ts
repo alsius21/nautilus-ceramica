@@ -1,11 +1,12 @@
 import { getExhibition, getWork, type EditablePageKey, type Exhibition, type Work } from '@/lib/content';
 import { normalizeLocale, t, type Locale } from '@/i18n';
+import { siteUrl } from './site';
 
-export const BASE = '/nautilus-ceramica';
+export const BASE = siteUrl.pathname.slice(0, -1);
 
 export function stripBase(pathname: string): string {
-	const clean = pathname.replace(/^\/nautilus-ceramica/, '');
-	return clean.startsWith('/') ? clean : `/${clean}`;
+	if (pathname === BASE) return '/';
+	return pathname.startsWith(siteUrl.pathname) ? pathname.slice(BASE.length) : pathname;
 }
 
 export function localeFromPath(pathname: string): Locale {

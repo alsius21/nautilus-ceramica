@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { siteUrl } from '../../src/site';
 
-const basePath = '/nautilus-ceramica';
+const basePath = siteUrl.pathname.slice(0, -1);
 const dist = path.resolve(import.meta.dirname, '../../dist');
 
 async function routeFiles(directory: string, relative = ''): Promise<string[]> {
@@ -26,9 +27,27 @@ if (!routes.length) {
   throw new Error('No prerendered routes found in dist/. Run pnpm build first.');
 }
 
-const knownUrls = new Set(routes.map((route) => `${basePath}${route === '/' ? '/' : route}`));
+const knownUrls = new Set(routes.map((route) => `${basePath}${route}`));
 
 test.setTimeout(60_000);
+
+test('publishes the canonical URL, sitemap and service worker at the configured base', async ({ request }) => {
+  const homepage = await request.get(siteUrl.pathname);
+  expect(homepage.ok()).toBe(true);
+  expect(await homepage.text()).toContain(`<link rel="canonical" href="${siteUrl.href}">`);
+
+  const robots = await request.get(`${siteUrl.pathname}robots.txt`);
+  expect(robots.ok()).toBe(true);
+  expect(await robots.text()).toContain(`Sitemap: ${new URL('sitemap-index.xml', siteUrl)}`);
+
+  const sitemap = await request.get(`${siteUrl.pathname}sitemap-0.xml`);
+  expect(sitemap.ok()).toBe(true);
+  expect(await sitemap.text()).toContain(`<loc>${new URL('en/', siteUrl)}</loc>`);
+
+  const worker = await request.get(`${siteUrl.pathname}sw.js`);
+  expect(worker.ok()).toBe(true);
+  expect(worker.headers()['content-type']).toMatch(/javascript/);
+});
 
 async function checkRoute(page: Page, route: string) {
       const consoleErrors: string[] = [];
@@ -49,7 +68,7 @@ async function checkRoute(page: Page, route: string) {
         }
       });
 
-      const urlPath = `${basePath}${route === '/' ? '/' : route}`;
+      const urlPath = `${basePath}${route}`;
       const response = await page.goto(urlPath, { waitUntil: 'networkidle' });
       expect(response?.status(), `HTTP status for ${route}`).toBeLessThan(400);
 

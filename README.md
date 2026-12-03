@@ -91,6 +91,11 @@ pnpm preview
 
 `pnpm build` genera el lloc estàtic preparat per a producció dins de `dist/`.
 
+El desplegament a GitHub Pages pren l'URL de la configuració de Pages. Per
+provar la compilació amb un altre domini, defineix `VITE_SITE_URL` amb l'URL
+completa, per exemple `https://nautilusceramica.com/`, tant per al build com
+per a les proves amb Playwright.
+
 Abans d'obrir una MR, executa també les comprovacions de la branca:
 
 ```bash

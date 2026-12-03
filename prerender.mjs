@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, readdir, copyFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { loadEnv } from 'vite';
@@ -14,9 +14,10 @@ const { render } = await import('./src/ssr.tsx');
 const { metaFor, renderHead } = await import('./src/seo.ts');
 const { exhibitions, getSlug, works } = await import('./src/lib/content.ts');
 const { locales, t } = await import('./src/i18n/index.ts');
+const { siteUrl } = await import('./src/site.ts');
 
 const root = path.resolve('dist');
-const base = '/nautilus-ceramica/';
+const base = siteUrl.pathname;
 const manifest = JSON.parse(await readFile(path.join(root, '.vite', 'manifest.json'), 'utf8'));
 const entry = manifest['index.html'];
 const js = `${base}${entry.file}`;
@@ -51,16 +52,6 @@ function generateRoutes() {
 // The route list is derived from the React content source.
 const routes = generateRoutes();
 
-async function copyTree(from, to) {
-	await mkdir(to, { recursive: true });
-	for (const item of await readdir(from, { withFileTypes: true })) {
-		const src = path.join(from, item.name);
-		const dst = path.join(to, item.name);
-		if (item.isDirectory()) await copyTree(src, dst);
-		else await copyFile(src, dst);
-	}
-}
-
 const dimensionCache = new Map();
 async function dimensions(image) {
 	if (!image) return {};
@@ -77,16 +68,16 @@ async function dimensions(image) {
 }
 
 for (const route of routes) {
-	const clean = route.replace(/^\/nautilus-ceramica/, '') || '/';
-	const html = render(clean);
-	const meta = metaFor(clean);
-// Work and shop pages receive explicit social image dimensions.
+	const pathname = `${base}${route.slice(1)}`;
+	const html = render(pathname);
+	const meta = metaFor(pathname);
+	// Work and shop pages receive explicit social image dimensions.
 	if (meta.image && (meta.ogType === 'article' || meta.ogType === 'product')) {
 		Object.assign(meta, await dimensions(meta.image));
 	}
 	const head = `${renderHead(meta)}${css.map((href) => `<link rel="stylesheet" href="${href}">`).join('')}`;
-	const document = `<!doctype html><html lang="${meta.locale}"><head>${head}</head><body><div id="root">${html}</div><script type="module" src="/${js.replace(/^\//, '')}"></script></body></html>`;
-	const relative = route.replace(/^\/nautilus-ceramica\/?/, '');
+	const document = `<!doctype html><html lang="${meta.locale}"><head>${head}</head><body><div id="root">${html}</div><script type="module" src="${js}"></script></body></html>`;
+	const relative = route.slice(1);
 	if (relative.endsWith('.html')) {
 		await writeFile(path.join(root, relative), document);
 	} else {
@@ -95,23 +86,6 @@ for (const route of routes) {
 		await writeFile(path.join(folder, 'index.html'), document);
 	}
 }
-
-await copyTree('public', root);
-await mkdir(path.join(root, 'fonts'), { recursive: true });
-async function copyFont(primary, fallback, target) {
-	try { await copyFile(primary, target); }
-	catch { await copyFile(fallback, target); }
-}
-await copyFont(
-  'node_modules/@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2',
-  'node_modules/@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2',
-	path.join(root, 'fonts/fraunces-latin-full-normal.woff2'),
-);
-await copyFont(
-  'node_modules/@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2',
-  'node_modules/@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2',
-	path.join(root, 'fonts/archivo-latin-wght-normal.woff2'),
-);
 
 // PWA manifest.
 const manifestJson = {
@@ -133,14 +107,20 @@ const manifestJson = {
 await writeFile(path.join(root, 'manifest.webmanifest'), JSON.stringify(manifestJson));
 
 // Sitemap — public route set (404 and editors excluded).
-const origin = 'https://alsius21.github.io';
 const publicRoutes = routes.filter((route) => !route.endsWith('.html'));
-const locs = publicRoutes.map((route) => `${origin}${base}${route.replace(/^\//, '')}`);
+const locs = publicRoutes.map((route) => new URL(route.slice(1), siteUrl).href);
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">${locs.map((loc) => `<url><loc>${loc}</loc></url>`).join('')}</urlset>`;
 await writeFile(path.join(root, 'sitemap-0.xml'), sitemap);
 await writeFile(
 	path.join(root, 'sitemap-index.xml'),
-	`<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${origin}${base}sitemap-0.xml</loc></sitemap></sitemapindex>`,
+	`<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${new URL('sitemap-0.xml', siteUrl)}</loc></sitemap></sitemapindex>`,
+);
+
+const editorPaths = locales.map((locale) => `${base.slice(0, -1)}${localizedPrefix(locale)}/${t(locale, 'editor.path')}/`);
+await writeFile(
+	path.join(root, 'robots.txt'),
+	['User-agent: *', 'Allow: /', ...editorPaths.map((route) => `Disallow: ${route}`),
+		'', `Sitemap: ${new URL('sitemap-index.xml', siteUrl)}`, ''].join('\n'),
 );
 
 // Service worker — workbox precache generated after every HTML page exists.

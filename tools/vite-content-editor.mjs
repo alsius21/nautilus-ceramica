@@ -111,7 +111,9 @@ export default function viteContentEditor() {
 		name: 'nautilus-content-editor-vite',
 		configureServer(server) {
 			server.middlewares.use(async (req, res, next) => {
-				const url = (req.url ?? '').split('?')[0].replace(/^\/nautilus-ceramica(?=\/)/, '');
+				const pathname = (req.url ?? '').split('?')[0];
+				const base = server.config.base;
+				const url = pathname.startsWith(base) ? pathname.slice(base.length - 1) : pathname;
 				if (url !== WORKS_ROUTE && url !== PAGES_ROUTE) return next();
 				try {
 					if (url === PAGES_ROUTE) return await handlePage(req, res, root);

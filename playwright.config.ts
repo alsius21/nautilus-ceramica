@@ -1,9 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 import path from 'node:path';
+import { siteUrl } from './src/site';
 
 const host = process.env.E2E_HOST ?? '127.0.0.1';
 const port = Number(process.env.E2E_PORT ?? 4173);
-const basePath = '/nautilus-ceramica';
 const externalBaseUrl = process.env.E2E_BASE_URL?.replace(/\/$/, '');
 const origin = externalBaseUrl ?? `http://${host}:${port}`;
 
@@ -32,7 +32,7 @@ export default defineConfig({
     : {
         command: `pnpm preview --host ${host} --port ${port} --strictPort`,
         cwd: path.resolve(import.meta.dirname),
-        url: `${origin}${basePath}/`,
+        url: `${origin}${siteUrl.pathname}`,
         reuseExistingServer: !process.env.CI,
         timeout: 30_000,
       },
