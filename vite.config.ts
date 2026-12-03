@@ -2,7 +2,7 @@ import { defineConfig } from 'vite-plus';
 import { loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
-import { resolveSiteUrl } from './src/site';
+import { resolveSiteUrl } from './src/site.ts';
 import viteContentEditor from './tools/vite-content-editor.mjs';
 
 export default defineConfig(({ mode }) => {
