@@ -2,9 +2,9 @@ import { BRAND_NAME } from '@/consts';
 import { exhibitionOgImage, getAbout, getCookies, getLegal, getSlug, workOgImage } from '@/lib/content';
 import { locales, t, type Locale } from '@/i18n';
 import { resolveRoute } from './routes';
+import { siteUrl } from './site';
 
-const ORIGIN = 'https://alsius21.github.io';
-const BASE = '/nautilus-ceramica/';
+const { origin: ORIGIN, pathname: BASE } = siteUrl;
 
 type TextKey = Parameters<typeof t>[1];
 

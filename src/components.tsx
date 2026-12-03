@@ -13,11 +13,10 @@ import {
 } from '@/lib/content';
 import { categoryLabel, getRelatedWorks, normalizeSearch, PIECE_CATEGORIES, PIECE_SIZES, sizeLabel } from '@/lib/shop-discovery';
 import { locales, t, type Locale } from '@/i18n';
-import { localeUrl } from './routes';
+import { BASE, localeUrl } from './routes';
 
 type TKey = Parameters<typeof t>[1];
 
-const BASE = '/nautilus-ceramica';
 const IMG = (file: string) => `${BASE}/images/${file}.webp`;
 const INSTAGRAM = 'https://www.instagram.com/nautilceramica/';
 const DEV_EDITOR = import.meta.env?.DEV === true;

@@ -4,7 +4,7 @@
 	font-style: normal;
 	font-display: swap;
 	font-weight: 100 900;
-	src: url('/nautilus-ceramica/fonts/fraunces-latin-full-normal.woff2') format('woff2-variations');
+	src: url('@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2') format('woff2-variations');
 }
 
 @font-face {
@@ -12,7 +12,7 @@
 	font-style: normal;
 	font-display: swap;
 	font-weight: 100 900;
-	src: url('/nautilus-ceramica/fonts/archivo-latin-wght-normal.woff2') format('woff2-variations');
+	src: url('@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2') format('woff2-variations');
 }
 
 /* Global layout. */
