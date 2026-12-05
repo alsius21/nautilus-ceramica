@@ -16,14 +16,13 @@ import {
 } from './components';
 import { resolveRoute } from './routes';
 import { PageEditor, PieceEditor } from './editor';
-import { metaFor } from './seo';
+import { syncDocumentMeta } from './seo';
 
 export default function App() {
 	const { pathname } = useLocation();
 	const route = resolveRoute(pathname);
 	useEffect(() => {
-		const meta = metaFor(pathname);
-		document.title = meta.title ? meta.title + ' · nautilusceramica' : 'nautilusceramica';
+		syncDocumentMeta(pathname);
 	}, [pathname]);
 	switch (route.kind) {
 		case 'pieceEditor':

@@ -33,6 +33,8 @@ jobs:
 
       - name: Build
         run: pnpm build
+        env:
+          PUBLIC_SHOP_ENABLED: 'true'
 
       - name: Install Playwright browser
         run: pnpm exec playwright install --with-deps chromium

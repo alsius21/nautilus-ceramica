@@ -1,4 +1,4 @@
-const defaultSiteUrl = 'https://alsius21.github.io/nautilus-ceramica/';
+const defaultSiteUrl = 'https://nautilusceramica.com/';
 
 export function resolveSiteUrl(value?: string): URL {
 	const url = new URL(value || defaultSiteUrl);

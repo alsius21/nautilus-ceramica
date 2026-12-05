@@ -1,8 +1,9 @@
-import { BRAND_NAME } from '@/consts';
+import { APP_VERSION, BRAND_NAME } from '@/consts';
 import { exhibitionOgImage, getAbout, getCookies, getLegal, getSlug, workOgImage } from '@/lib/content';
 import { locales, t, type Locale } from '@/i18n';
 import { resolveRoute } from './routes';
 import { siteUrl } from './site';
+import { lightThemeColor, themeBootstrap } from './theme';
 
 const { origin: ORIGIN, pathname: BASE } = siteUrl;
 
@@ -50,16 +51,20 @@ function translatePath(locale: Locale, target: Locale, path: string): string {
 	return `/${translated.join('/')}`;
 }
 
-export function pageUrl(locale: Locale, path: string): string {
-	const prefix = locale === 'ca' ? '' : `/${locale}`;
-	const translated = translatePath(locale, locale, path);
-	return `${ORIGIN}${BASE.replace(/\/$/, '')}${prefix}${translated === '/' ? '/' : translated}`;
+function withTrailingSlash(path: string): string {
+	return path === '/' ? '/' : `${path.replace(/\/+$/, '')}/`;
 }
 
-function alternateUrl(locale: Locale, target: Locale, path: string): string {
+export function pageUrl(locale: Locale, path: string): string {
+	const prefix = locale === 'ca' ? '' : `/${locale}`;
+	const translated = withTrailingSlash(translatePath(locale, locale, path));
+	return `${ORIGIN}${BASE.replace(/\/$/, '')}${prefix}${translated}`;
+}
+
+export function alternateUrl(locale: Locale, target: Locale, path: string): string {
 	const prefix = target === 'ca' ? '' : `/${target}`;
-	const translated = translatePath(locale, target, path);
-	return `${ORIGIN}${BASE.replace(/\/$/, '')}${prefix}${translated === '/' ? '/' : translated}`;
+	const translated = withTrailingSlash(translatePath(locale, target, path));
+	return `${ORIGIN}${BASE.replace(/\/$/, '')}${prefix}${translated}`;
 }
 
 export function metaFor(pathname: string): MetaInput {
@@ -150,44 +155,55 @@ export function renderHead(meta: MetaInput): string {
 	const url = pageUrl(locale, meta.path);
 	const alternates = locales.map((code) => ({ code, href: alternateUrl(locale, code, meta.path) }));
 	const product = meta.product;
-	const structuredData = product
-		? {
-				'@context': 'https://schema.org',
-				'@type': 'Product',
-				name: title,
-				description,
-				image: [ogImage],
-				url,
-				sku: product.sku,
-				brand: { '@type': 'Brand', name: BRAND_NAME },
-				offers:
-					product.price !== undefined
-						? {
-								'@type': 'Offer',
-								url,
-								price: product.price,
-								priceCurrency: 'EUR',
-								availability: `https://schema.org/${product.availability ?? 'InStock'}`,
-							}
-						: undefined,
-			}
-		: {
-				'@context': 'https://schema.org',
-				'@type': 'WebSite',
-				name: BRAND_NAME,
-				url: `${ORIGIN}${BASE}`,
-				inLanguage: locale,
-				description,
-				image: ogImage,
-				author: { '@type': 'Person', name: 'Zara Castillo Martínez' },
-			};
+	const artformLabel = locale === 'ca' ? 'Ceràmica artesanal' : locale === 'es' ? 'Cerámica artesanal' : 'Handmade ceramics';
+	const structuredData =
+		product && product.price !== undefined
+			? {
+					'@context': 'https://schema.org',
+					'@type': 'Product',
+					name: title,
+					description,
+					image: [ogImage],
+					url,
+					sku: product.sku,
+					brand: { '@type': 'Brand', name: BRAND_NAME },
+					offers: {
+						'@type': 'Offer',
+						url,
+						price: product.price,
+						priceCurrency: 'EUR',
+						availability: `https://schema.org/${product.availability ?? 'InStock'}`,
+					},
+				}
+			: product
+				? {
+						'@context': 'https://schema.org',
+						'@type': 'VisualArtwork',
+						name: title,
+						description,
+						image: [ogImage],
+						url,
+						artform: artformLabel,
+						creator: { '@type': 'Person', name: 'Zara Castillo Martínez' },
+					}
+				: {
+						'@context': 'https://schema.org',
+						'@type': 'WebSite',
+						name: BRAND_NAME,
+						url: `${ORIGIN}${BASE}`,
+						inLanguage: locale,
+						description,
+						image: ogImage,
+						author: { '@type': 'Person', name: 'Zara Castillo Martínez' },
+					};
 
 	const tags: string[] = [];
 	tags.push('<meta charset="utf-8">');
 	tags.push('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">');
 	tags.push('<meta name="color-scheme" content="light dark">');
-	tags.push(`<link rel="icon" type="image/png" href="${BASE}favicon.png">`);
-	tags.push(`<link rel="icon" href="${BASE}favicon.ico">`);
+	tags.push(`<link rel="icon" href="${BASE}favicon.ico" sizes="16x16 32x32 48x48">`);
+	tags.push(`<link rel="icon" type="image/png" href="${BASE}favicon.png" sizes="48x48">`);
+	tags.push(`<link rel="icon" type="image/svg+xml" href="${BASE}favicon.svg" sizes="any">`);
 	tags.push(`<title>${escape(fullTitle)}</title>`);
 	tags.push(`<meta name="description" content="${escape(description)}">`);
 	if (meta.noindex) tags.push('<meta name="robots" content="noindex, follow">');
@@ -202,13 +218,10 @@ export function renderHead(meta: MetaInput): string {
 	tags.push(`<meta property="og:description" content="${escape(description)}">`);
 	tags.push(`<meta property="og:url" content="${url}">`);
 	tags.push(`<meta property="og:image" content="${ogImage}">`);
+	tags.push('<meta property="og:image:type" content="image/jpeg">');
+	tags.push(`<meta property="og:image:width" content="${meta.imageWidth ?? 1200}">`);
+	tags.push(`<meta property="og:image:height" content="${meta.imageHeight ?? 630}">`);
 	if (meta.imageAlt) tags.push(`<meta property="og:image:alt" content="${escape(meta.imageAlt)}">`);
-	if (meta.imageWidth) tags.push(`<meta property="og:image:width" content="${meta.imageWidth}">`);
-	if (meta.imageHeight) tags.push(`<meta property="og:image:height" content="${meta.imageHeight}">`);
-	if (!meta.image) {
-		tags.push('<meta property="og:image:width" content="1200">');
-		tags.push('<meta property="og:image:height" content="630">');
-	}
 	tags.push(`<meta property="og:locale" content="${locale}">`);
 	for (const alt of alternates.filter((entry) => entry.code !== locale)) tags.push(`<meta property="og:locale:alternate" content="${alt.code}">`);
 	tags.push('<meta name="twitter:card" content="summary_large_image">');
@@ -218,12 +231,62 @@ export function renderHead(meta: MetaInput): string {
 	if (meta.imageAlt) tags.push(`<meta name="twitter:image:alt" content="${escape(meta.imageAlt)}">`);
 	tags.push(`<script type="application/ld+json">${JSON.stringify(structuredData)}</script>`);
 	tags.push(`<link rel="manifest" href="${BASE}manifest.webmanifest">`);
-	tags.push('<meta name="theme-color" content="#eee9e1">');
-	tags.push('<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#191712">');
+	tags.push(`<meta name="theme-color" content="${lightThemeColor}">`);
+	tags.push(`<script>${themeBootstrap}</script>`);
 	tags.push('<meta name="mobile-web-app-capable" content="yes">');
 	tags.push('<meta name="apple-mobile-web-app-capable" content="yes">');
 	tags.push('<meta name="apple-mobile-web-app-status-bar-style" content="default">');
 	tags.push(`<meta name="apple-mobile-web-app-title" content="${BRAND_NAME}">`);
-	tags.push(`<link rel="apple-touch-icon" href="${BASE}apple-touch-icon.png">`);
+	tags.push(`<meta name="version" content="${escape(APP_VERSION)}">`);
+	tags.push(`<link rel="apple-touch-icon" href="${BASE}apple-touch-icon.png" sizes="180x180">`);
 	return tags.join('');
+}
+
+function setMetaAttr(selector: string, attr: string, value: string) {
+	const el = document.head.querySelector(selector);
+	if (el) el.setAttribute(attr, value);
+}
+
+/** Synchronise document title, canonical URL, and Open Graph tags on client-side SPA navigation. */
+export function syncDocumentMeta(pathname: string): void {
+	const meta = metaFor(pathname);
+	const locale = meta.locale;
+	const title = meta.title ?? BRAND_NAME;
+	const description = meta.description ?? t(locale, 'meta.description');
+	const fullTitle = meta.title ? `${title} · ${BRAND_NAME}` : BRAND_NAME;
+	const ogImage = `${ORIGIN}${BASE}${meta.image ?? 'og-image.jpg'}`;
+	const url = pageUrl(locale, meta.path);
+
+	document.documentElement.lang = locale;
+	document.title = fullTitle;
+	setMetaAttr('meta[name="description"]', 'content', description);
+	setMetaAttr('link[rel="canonical"]', 'href', url);
+	setMetaAttr('meta[property="og:type"]', 'content', meta.ogType ?? 'website');
+	setMetaAttr('meta[property="og:title"]', 'content', fullTitle);
+	setMetaAttr('meta[property="og:description"]', 'content', description);
+	setMetaAttr('meta[property="og:url"]', 'content', url);
+	setMetaAttr('meta[property="og:image"]', 'content', ogImage);
+	setMetaAttr('meta[property="og:locale"]', 'content', locale);
+	setMetaAttr('meta[name="twitter:title"]', 'content', fullTitle);
+	setMetaAttr('meta[name="twitter:description"]', 'content', description);
+	setMetaAttr('meta[name="twitter:image"]', 'content', ogImage);
+
+	const altText = meta.imageAlt ?? '';
+	for (const [prop, attrName] of [
+		['og:image:alt', 'property'],
+		['twitter:image:alt', 'name'],
+	] as const) {
+		const existing = document.head.querySelector(`meta[${attrName}="${prop}"]`);
+		if (altText) {
+			if (existing) existing.setAttribute('content', altText);
+			else {
+				const tag = document.createElement('meta');
+				tag.setAttribute(attrName, prop);
+				tag.setAttribute('content', altText);
+				document.head.appendChild(tag);
+			}
+		} else if (existing) {
+			existing.remove();
+		}
+	}
 }

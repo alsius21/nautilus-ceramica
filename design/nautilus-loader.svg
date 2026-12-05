@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-labelledby="title">
+  <title id="title">Carregant</title>
+  <style>
+    svg { color: #26392f; }
+    .imprint { display: none; }
+
+    @media (prefers-color-scheme: dark) {
+      svg { color: #dce7db; }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .guide { opacity: .18; }
+      .imprint { display: inline; }
+
+      .outline, .spiral {
+        stroke-dasharray: 1;
+        stroke-dashoffset: 1;
+      }
+
+      .outline { animation: outline 2.6s ease-in-out infinite; }
+      .spiral { animation: spiral 2.6s ease-in-out infinite; }
+      .chambers { animation: chambers 2.6s ease-in-out infinite; }
+    }
+
+    @keyframes outline {
+      0% { stroke-dashoffset: 1; opacity: 0; }
+      7% { opacity: 1; }
+      41%, 78% { stroke-dashoffset: 0; opacity: 1; }
+      96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+    }
+
+    @keyframes spiral {
+      0%, 25% { stroke-dashoffset: 1; opacity: 0; }
+      31% { opacity: 1; }
+      65%, 78% { stroke-dashoffset: 0; opacity: 1; }
+      96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+    }
+
+    @keyframes chambers {
+      0%, 39% { opacity: 0; }
+      65%, 78% { opacity: 1; }
+      96%, 100% { opacity: 0; }
+    }
+  </style>
+
+  <defs>
+    <path id="outline" pathLength="1" stroke-width="2.9" d="M22 5.5c5.5 4.4 9.1 11 12.2 18.2 10.1-2.1 20.4 1.8 24.2 10.9 4.9 11.8-1.3 22-12.6 24.5C31.2 62.3 16 55.1 8.4 44.3.6 33.2 3.9 21 12.7 12.5c2.9-2.8 6-5.1 9.3-7Z"/>
+    <path id="spiral" pathLength="1" stroke-width="2.35" d="M37 28.2c7.2-2.1 15.3 1.1 17.9 8.3 3.2 8.8-2.2 16-10.1 17.2-7.3 1.1-14.4-3.3-15.2-9.1-.7-4.9 2.2-8.8 6.5-9.6 4.1-.8 8 2 8.6 5.6.5 2.9-1 5-3.4 5.4"/>
+    <path id="chambers" stroke-width="2.2" d="M19.5 11.6 31 29.2m-18.3-12.4 15.9 14.6M8.6 23.6l17.9 10M7.2 31.7l17.9 4.9M10 40l14.8.2m-9.3 7.6 10.4-4.5m-3.8 10.8 6.2-6.5m1.9 9.8 1.7-6.3m5.4 7.5-.9-5"/>
+  </defs>
+
+  <g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <g class="guide">
+      <use href="#outline"/>
+      <use href="#spiral"/>
+      <use href="#chambers"/>
+    </g>
+    <g class="imprint">
+      <use class="outline" href="#outline"/>
+      <use class="spiral" href="#spiral"/>
+      <use class="chambers" href="#chambers"/>
+    </g>
+  </g>
+</svg>

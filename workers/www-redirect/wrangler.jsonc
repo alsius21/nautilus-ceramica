@@ -1,0 +1,12 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "nautilus-ceramica-www",
+	"main": "index.mjs",
+	"compatibility_date": "2026-12-01",
+	"routes": [
+		{
+			"pattern": "www.nautilusceramica.com",
+			"custom_domain": true
+		}
+	]
+}
