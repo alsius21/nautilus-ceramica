@@ -1,6 +1,6 @@
 # React i Vite+
 
-Nautilus Ceramica és una aplicació React 19 amb TypeScript 7 i Vite+. El lloc es prerenderitza com a HTML estàtic sota el base path `/nautilus-ceramica/` i es publica a GitHub Pages.
+Nautilus Ceramica és una aplicació React 19 amb TypeScript 7 i Vite+. El lloc es prerenderitza com a HTML estàtic a l’arrel de `https://nautilusceramica.com/` i es publica a Cloudflare Workers (Static Assets + API `/api/inquiry`).
 
 ## Ordres
 

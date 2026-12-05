@@ -1,27 +1,70 @@
+import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { loadEnv } from 'vite';
 
-// tsx executes the SSR module outside Vite, so expose the same .env values
-// before importing modules that read import.meta.env at module initialisation.
+const root = path.resolve('dist');
+
+// Expose exact client build version + .env values to SSR before importing app modules.
+try {
+	const versionMeta = JSON.parse(await readFile(path.join(root, '.vite', 'version.json'), 'utf8'));
+	if (versionMeta.version) process.env.PUBLIC_APP_VERSION = versionMeta.version;
+	if (versionMeta.detail) process.env.PUBLIC_APP_VERSION_DETAIL = versionMeta.detail;
+} catch { /* Fallback to default in src/consts.ts */ }
+
 const env = loadEnv('production', process.cwd(), '');
 for (const [key, value] of Object.entries(env)) {
 	if (process.env[key] === undefined) process.env[key] = value;
 }
 
 const { render } = await import('./src/ssr.tsx');
-const { metaFor, renderHead } = await import('./src/seo.ts');
+const { alternateUrl, metaFor, pageUrl, renderHead } = await import('./src/seo.ts');
 const { exhibitions, getSlug, works } = await import('./src/lib/content.ts');
 const { locales, t } = await import('./src/i18n/index.ts');
 const { siteUrl } = await import('./src/site.ts');
+const { lightThemeColor, themeBootstrap } = await import('./src/theme.ts');
 
-const root = path.resolve('dist');
 const base = siteUrl.pathname;
 const manifest = JSON.parse(await readFile(path.join(root, '.vite', 'manifest.json'), 'utf8'));
 const entry = manifest['index.html'];
 const js = `${base}${entry.file}`;
 const css = entry.css?.map((file) => `${base}${file}`) ?? [`${base}assets/index.css`];
+
+// Generate universal 1200x630 JPEG Open Graph cards for every piece and exhibition
+// so iOS Share Sheet, WhatsApp, iMessage, and Telegram display full uncropped previews.
+const STUDIO_PAPER = { r: 241, g: 237, b: 228, alpha: 1 };
+const OG_WIDTH = 1200;
+const OG_HEIGHT = 630;
+const OG_PAD_X = 48;
+const OG_PAD_Y = 32;
+
+async function generateOgCard(sourceWebpRel, outRelJpg) {
+	const srcFile = path.join('public', 'images', `${sourceWebpRel}.webp`);
+	const destFile = path.join(root, outRelJpg);
+	await mkdir(path.dirname(destFile), { recursive: true });
+	const innerWidth = OG_WIDTH - OG_PAD_X * 2;
+	const innerHeight = OG_HEIGHT - OG_PAD_Y * 2;
+	const fitted = await sharp(srcFile)
+		.resize(innerWidth, innerHeight, { fit: 'inside', withoutEnlargement: true })
+		.toBuffer();
+	await sharp({
+		create: {
+			width: OG_WIDTH,
+			height: OG_HEIGHT,
+			channels: 4,
+			background: STUDIO_PAPER,
+		},
+	})
+		.composite([{ input: fitted, gravity: 'center' }])
+		.jpeg({ quality: 84, mozjpeg: true })
+		.toFile(destFile);
+}
+
+await Promise.all([
+	...works.map((work) => generateOgCard(work.images[0].file, `og/works/${work.id}.jpg`)),
+	...exhibitions.map((exhibition) => generateOgCard(exhibition.images[0].file, `og/exhibitions/${exhibition.slug}.jpg`)),
+]);
 
 function localizedPrefix(locale) { return locale === 'ca' ? '' : `/${locale}`; }
 function addRoute(routes, route) {
@@ -30,7 +73,7 @@ function addRoute(routes, route) {
 }
 function aliases(work, locale) { return new Set([getSlug(work, locale), work.id]); }
 function generateRoutes() {
-	const routes = new Set(['/','/404.html']);
+	const routes = new Set(['/', '/404.html']);
 	for (const locale of locales) {
 		const prefix = localizedPrefix(locale);
 		addRoute(routes, prefix || '/');
@@ -49,32 +92,15 @@ function generateRoutes() {
 	return [...routes].sort();
 }
 
-// The route list is derived from the React content source.
 const routes = generateRoutes();
-
-const dimensionCache = new Map();
-async function dimensions(image) {
-	if (!image) return {};
-	if (dimensionCache.has(image)) return dimensionCache.get(image);
-	let value = {};
-	try {
-		const metadata = await sharp(path.join('public', image)).metadata();
-		value = { imageWidth: metadata.width, imageHeight: metadata.height };
-	} catch {
-		value = {};
-	}
-	dimensionCache.set(image, value);
-	return value;
-}
+const canonicalEntries = [];
 
 for (const route of routes) {
 	const pathname = `${base}${route.slice(1)}`;
 	const html = render(pathname);
 	const meta = metaFor(pathname);
-	// Work and shop pages receive explicit social image dimensions.
-	if (meta.image && (meta.ogType === 'article' || meta.ogType === 'product')) {
-		Object.assign(meta, await dimensions(meta.image));
-	}
+	meta.imageWidth = OG_WIDTH;
+	meta.imageHeight = OG_HEIGHT;
 	const head = `${renderHead(meta)}${css.map((href) => `<link rel="stylesheet" href="${href}">`).join('')}`;
 	const document = `<!doctype html><html lang="${meta.locale}"><head>${head}</head><body><div id="root">${html}</div><script type="module" src="${js}"></script></body></html>`;
 	const relative = route.slice(1);
@@ -84,6 +110,11 @@ for (const route of routes) {
 		const folder = path.join(root, relative.replace(/\/$/, ''));
 		await mkdir(folder, { recursive: true });
 		await writeFile(path.join(folder, 'index.html'), document);
+		const servedUrl = new URL(relative, siteUrl).href;
+		const canonicalUrl = pageUrl(meta.locale, meta.path);
+		if (!meta.noindex && servedUrl === canonicalUrl) {
+			canonicalEntries.push({ loc: canonicalUrl, locale: meta.locale, path: meta.path });
+		}
 	}
 }
 
@@ -96,8 +127,8 @@ const manifestJson = {
 	scope: '.',
 	lang: 'ca',
 	display: 'standalone',
-	background_color: '#eee9e1',
-	theme_color: '#eee9e1',
+	background_color: lightThemeColor,
+	theme_color: lightThemeColor,
 	icons: [
 		{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
 		{ src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
@@ -106,10 +137,17 @@ const manifestJson = {
 };
 await writeFile(path.join(root, 'manifest.webmanifest'), JSON.stringify(manifestJson));
 
-// Sitemap — public route set (404 and editors excluded).
-const publicRoutes = routes.filter((route) => !route.endsWith('.html'));
-const locs = publicRoutes.map((route) => new URL(route.slice(1), siteUrl).href);
-const sitemap = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">${locs.map((loc) => `<url><loc>${loc}</loc></url>`).join('')}</urlset>`;
+// Sitemap — strictly canonical public routes (zero aliases) with reciprocal hreflang alternates.
+const sitemapUrls = canonicalEntries
+	.map(({ loc, locale, path: metaPath }) => {
+		const altLinks = locales
+			.map((code) => `<xhtml:link rel="alternate" hreflang="${code}" href="${alternateUrl(locale, code, metaPath)}"/>`)
+			.join('');
+		const xDefault = `<xhtml:link rel="alternate" hreflang="x-default" href="${alternateUrl(locale, 'ca', metaPath)}"/>`;
+		return `<url><loc>${loc}</loc>${altLinks}${xDefault}</url>`;
+	})
+	.join('');
+const sitemap = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${sitemapUrls}</urlset>`;
 await writeFile(path.join(root, 'sitemap-0.xml'), sitemap);
 await writeFile(
 	path.join(root, 'sitemap-index.xml'),
@@ -123,16 +161,79 @@ await writeFile(
 		'', `Sitemap: ${new URL('sitemap-index.xml', siteUrl)}`, ''].join('\n'),
 );
 
-// Service worker — workbox precache generated after every HTML page exists.
+// Cloudflare Static Assets HTTP security & cache headers (_headers).
+const themeScriptSha256 = createHash('sha256').update(themeBootstrap, 'utf8').digest('base64');
+const csp = [
+	"default-src 'self'",
+	`script-src 'self' 'sha256-${themeScriptSha256}' https://challenges.cloudflare.com`,
+	"style-src 'self' 'unsafe-inline'",
+	"img-src 'self' data: blob:",
+	"font-src 'self'",
+	"connect-src 'self' https://challenges.cloudflare.com",
+	"frame-src https://challenges.cloudflare.com",
+	"worker-src 'self'",
+	"manifest-src 'self'",
+	"base-uri 'self'",
+	"form-action 'self'",
+	"frame-ancestors 'none'",
+].join('; ');
+
+const headersFile = [
+	'/*',
+	'  Strict-Transport-Security: max-age=31536000; includeSubDomains',
+	'  X-Content-Type-Options: nosniff',
+	'  Referrer-Policy: strict-origin-when-cross-origin',
+	'  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()',
+	`  Content-Security-Policy: ${csp}`,
+	'',
+	'/assets/*',
+	'  Cache-Control: public, max-age=31536000, immutable',
+	'',
+	'/images/*',
+	'  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+	'',
+	'/og/*',
+	'  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+	'',
+].join('\n');
+await writeFile(path.join(root, '_headers'), headersFile);
+
+// Service worker — lean app-shell precache + on-demand runtime caching.
 const { generateSW } = await import('workbox-build');
 await generateSW({
 	globDirectory: root,
-	globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
+	globPatterns: [
+		'assets/*.{js,css,woff2}',
+		'*.{ico,png,svg,webmanifest}',
+		'index.html',
+		'404.html',
+		'es/index.html',
+		'en/index.html',
+	],
 	swDest: path.join(root, 'sw.js'),
 	sourcemap: false,
 	cleanupOutdatedCaches: true,
 	skipWaiting: true,
 	clientsClaim: true,
+	runtimeCaching: [
+		{
+			urlPattern: ({ request, sameOrigin }) => sameOrigin && request.mode === 'navigate',
+			handler: 'NetworkFirst',
+			options: {
+				cacheName: 'nautilus-pages',
+				networkTimeoutSeconds: 3,
+				expiration: { maxEntries: 60, maxAgeSeconds: 7 * 24 * 60 * 60 },
+			},
+		},
+		{
+			urlPattern: ({ request, sameOrigin }) => sameOrigin && request.destination === 'image',
+			handler: 'CacheFirst',
+			options: {
+				cacheName: 'nautilus-images',
+				expiration: { maxEntries: 90, maxAgeSeconds: 30 * 24 * 60 * 60 },
+			},
+		},
+	],
 });
 
-console.log(`React prerendered ${routes.length} routes to ${root}`);
+console.log(`React prerendered ${routes.length} routes (${canonicalEntries.length} canonical in sitemap) to ${root}`);

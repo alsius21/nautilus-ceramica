@@ -87,7 +87,7 @@ async function checkRoute(page: Page, route: string) {
         images: [...document.images].map((image) => ({ src: image.currentSrc || image.src, width: image.naturalWidth })),
         internalLinks: [...document.querySelectorAll('a[href]')]
           .map((anchor) => anchor.getAttribute('href') ?? '')
-          .filter((href) => href.startsWith(`${siteBasePath}/`)),
+          .filter((href) => href.startsWith(`${siteBasePath}/`) && !href.startsWith('//')),
       }), basePath);
 
       expect(data.title).not.toBe('');
@@ -95,6 +95,7 @@ async function checkRoute(page: Page, route: string) {
       expect(data.mainText.length).toBeGreaterThanOrEqual(20);
       if (route !== '/404.html') {
         expect(data.canonical).not.toBe('');
+        expect(data.canonical.endsWith('/')).toBe(true);
         expect(data.hasNotFound).toBe(false);
       }
       expect(data.images.filter((image) => image.width === 0)).toEqual([]);

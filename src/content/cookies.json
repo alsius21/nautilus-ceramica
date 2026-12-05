@@ -5,15 +5,15 @@
     "lead": "Aquesta pàgina explica, de manera clara i honesta, què passa amb les galetes i amb el teu equip quan visites nautilusceramica. La resposta breu: aquí no hi ha cap galeta que necessiti el teu consentiment.",
     "s1": {
       "title": "Cap galeta de seguiment",
-      "body": "No fem servir galetes de seguiment, de publicitat ni de tercers. No hi ha cap servei d’anàlisi (com Google Analytics), no hi ha anuncis integrats i no s’incrusta contingut d’altres llocs. Per això no et demanem cap consentiment de galetes."
+      "body": "No fem servir galetes de seguiment, de publicitat ni d’analítica de tercers (com Google Analytics), ni s’incrusten anuncis. Per això no et mostrem cap bàner de consentiment de galetes."
     },
     "s2": {
-      "title": "Emmagatzematge tècnic estrictament necessari",
-      "body": "El lloc és una aplicació web instal·lable (PWA). El navegador registra un service worker i guarda una còpia de certs fitxers en memòria cau perquè la pàgina també funcioni sense connexió. Això no crea cap galeta: és un emmagatzematge estrictament necessari per al servei que has demanat i queda exempt del consentiment, tal com preveu la directiva de privadesa electrònica (ePrivacy)."
+      "title": "Emmagatzematge tècnic i seguretat",
+      "body": "El navegador guarda únicament informació tècnica estrictament necessària: la memòria cau de l’aplicació web (PWA) perquè funcioni ràpid i sense connexió, la preferència de tema clar o fosc i la llista de peces triades a la teva selecció local fins que envies la sol·licitud. A la pàgina de sol·licitud també s’utilitza Cloudflare Turnstile per evitar enviaments automatitzats sense fer seguiment publicitari. Tot plegat queda exempt de consentiment segons la directiva ePrivacy."
     },
     "s3": {
-      "title": "Dades personals",
-      "body": "No recollim, emmagatzemem ni tractem cap dada personal. No hi ha formularis, registres ni cap recollida automatitzada d’informació sobre tu."
+      "title": "Dades del formulari de sol·licitud",
+      "body": "Mentre navegues pel web no recollim cap dada personal. Només si decideixes enviar el formulari de sol·licitud de peces rebem a info@nautilusceramica.com el teu nom, el teu correu electrònic, les peces seleccionades i el teu missatge, exclusivament per respondre’t sobre disponibilitat i enviament. No fem llistes comercials ni cedim aquestes dades a tercers amb finalitats de màrqueting."
     },
     "s4": {
       "title": "Enllaços externs",
@@ -21,9 +21,9 @@
     },
     "s5": {
       "title": "Contacte",
-      "body": "Si tens qualsevol dubte sobre aquesta política, pots escriure’ns a través de l’enllaç d’Instagram que trobaràs al peu de la pàgina."
+      "body": "Si tens qualsevol dubte sobre aquesta política o vols exercir els teus drets de privadesa, pots escriure’ns a info@nautilusceramica.com o a través de l’enllaç d’Instagram del peu de pàgina."
     },
-    "updated": "Agost de 2026"
+    "updated": "Desembre de 2026"
   },
   "es": {
     "eyebrow": "Privacidad",
@@ -31,15 +31,15 @@
     "lead": "Esta página explica, de forma clara y honesta, qué ocurre con las cookies y con tu equipo cuando visitas nautilusceramica. La respuesta breve: aquí no hay ninguna cookie que necesite tu consentimiento.",
     "s1": {
       "title": "Sin cookies de seguimiento",
-      "body": "No utilizamos cookies de seguimiento, de publicidad ni de terceros. No hay ningún servicio de analítica (como Google Analytics), no hay anuncios integrados ni se incrusta contenido de otros sitios. Por eso no te pedimos ningún consentimiento de cookies."
+      "body": "No utilizamos cookies de seguimiento, de publicidad ni de analítica de terceros (como Google Analytics), ni insertamos anuncios. Por eso no mostramos ningún aviso de consentimiento de cookies."
     },
     "s2": {
-      "title": "Almacenamiento técnico estrictamente necesario",
-      "body": "El sitio es una aplicación web instalable (PWA). El navegador registra un service worker y guarda una copia de ciertos archivos en memoria caché para que la página también funcione sin conexión. Esto no crea ninguna cookie: es un almacenamiento estrictamente necesario para el servicio que has solicitado y está exento del consentimiento, tal como prevé la directiva de privacidad electrónica (ePrivacy)."
+      "title": "Almacenamiento técnico y seguridad",
+      "body": "El navegador guarda únicamente información técnica estrictamente necesaria: la memoria caché de la aplicación web (PWA) para que funcione rápido y sin conexión, la preferencia de modo claro u oscuro y la lista de piezas añadidas a tu selección local hasta que envías la solicitud. En la página de solicitud también se emplea Cloudflare Turnstile para impedir envíos automatizados sin realizar seguimiento publicitario. Todo ello está exento de consentimiento conforme a la directiva ePrivacy."
     },
     "s3": {
-      "title": "Datos personales",
-      "body": "No recopilamos, almacenamos ni tratamos ningún dato personal. No hay formularios, registros ni ninguna recopilación automatizada de información sobre ti."
+      "title": "Datos del formulario de solicitud",
+      "body": "Mientras navegas por el sitio no recogemos ningún dato personal. Solo si decides enviar el formulario de solicitud de piezas recibimos en info@nautilusceramica.com tu nombre, tu correo electrónico, las piezas seleccionadas y tu mensaje, exclusivamente para responderte sobre disponibilidad y envío. No elaboramos listas comerciales ni cedemos estos datos a terceros con fines de marketing."
     },
     "s4": {
       "title": "Enlaces externos",
@@ -47,9 +47,9 @@
     },
     "s5": {
       "title": "Contacto",
-      "body": "Si tienes cualquier duda sobre esta política, puedes escribirnos a través del enlace de Instagram que encontrarás al pie de la página."
+      "body": "Si tienes cualquier duda sobre esta política o deseas ejercer tus derechos de privacidad, puedes escribirnos a info@nautilusceramica.com o a través del enlace de Instagram del pie de página."
     },
-    "updated": "Agosto de 2026"
+    "updated": "Diciembre de 2026"
   },
   "en": {
     "eyebrow": "Privacy",
@@ -57,15 +57,15 @@
     "lead": "This page explains, clearly and honestly, what happens with cookies and with your device when you visit nautilusceramica. The short answer: there are no cookies here that need your consent.",
     "s1": {
       "title": "No tracking cookies",
-      "body": "We do not use tracking, advertising or third-party cookies. There is no analytics service (such as Google Analytics), no integrated ads, and no content embedded from other sites. That is why we do not ask you for any cookie consent."
+      "body": "We do not use tracking, advertising or third-party analytics cookies (such as Google Analytics), and no ads are embedded. That is why we do not show any cookie consent banner."
     },
     "s2": {
-      "title": "Strictly necessary technical storage",
-      "body": "This site is an installable web app (PWA). The browser registers a service worker and keeps a copy of certain files in cache so the page also works offline. This does not create any cookie: it is storage strictly necessary for the service you requested and is exempt from consent, as set out in the ePrivacy directive."
+      "title": "Strictly necessary storage and security",
+      "body": "Your browser only stores strictly necessary technical data: the web app (PWA) cache so pages work smoothly offline, your light or dark theme preference, and the pieces added to your local selection until you submit a request. On the request page we also use Cloudflare Turnstile to prevent automated spam without advertising tracking. All of this is exempt from consent under the ePrivacy directive."
     },
     "s3": {
-      "title": "Personal data",
-      "body": "We do not collect, store or process any personal data. There are no forms, no accounts, and no automated collection of information about you."
+      "title": "Request form data",
+      "body": "While you browse the site we collect no personal data. Only if you choose to submit the piece request form do we receive at info@nautilusceramica.com your name, email address, selected pieces and message, solely to reply regarding availability and shipping. We do not build mailing lists or share this information with third parties for marketing."
     },
     "s4": {
       "title": "External links",
@@ -73,8 +73,8 @@
     },
     "s5": {
       "title": "Contact",
-      "body": "If you have any questions about this policy, you can write to us through the Instagram link in the footer of the page."
+      "body": "If you have any questions about this policy or wish to exercise your privacy rights, you can write to us at info@nautilusceramica.com or through the Instagram link in the footer."
     },
-    "updated": "August 2026"
+    "updated": "December 2026"
   }
 }

@@ -5,6 +5,7 @@ import { siteUrl } from './site';
 export const BASE = siteUrl.pathname.slice(0, -1);
 
 export function stripBase(pathname: string): string {
+	if (!BASE) return pathname || '/';
 	if (pathname === BASE) return '/';
 	return pathname.startsWith(siteUrl.pathname) ? pathname.slice(BASE.length) : pathname;
 }

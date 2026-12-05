@@ -22,8 +22,17 @@
 	color-scheme: light dark;
 }
 
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+
 html,
 body {
+	box-sizing: border-box;
 	margin: 0;
 	width: 100%;
 	min-height: 100%;
@@ -36,73 +45,53 @@ body {
 	text-rendering: optimizeLegibility;
 	padding-top: env(safe-area-inset-top);
 	padding-bottom: env(safe-area-inset-bottom);
+	padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 
-@media (prefers-color-scheme: dark) {
-	html,
-	body {
-		background: var(--nc-paper-dark);
-	}
+.locale-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem 1rem;
 }
 
-/* Shop index: unscoped duplicates of .entry/.shop-main from other components
-   (ShopJournal, ShopContact) leak in the flattened stylesheet, so re-assert the
-   list layout with higher specificity. */
-.portfolio.shop-index .entry {
-	grid-template-columns: minmax(0, 1fr);
-	gap: clamp(1.5rem, 3vw, 3rem);
-	margin-top: clamp(2rem, 4vw, 4rem);
+.theme-control {
+	display: inline-grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 44px;
+	height: 44px;
+	border: 0;
+	border-radius: 50%;
+	padding: 0;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
 }
 
-.portfolio.shop-index .entry.has-cart {
-	grid-template-columns: minmax(0, 1.9fr) minmax(16rem, 0.7fr);
+.theme-control:hover {
+	background: color-mix(in srgb, currentColor 8%, transparent);
 }
 
-.portfolio.shop-index .shop-main {
-	display: contents;
-	min-width: 0;
-	gap: 0;
-	border: none;
-	background: none;
-	overflow: visible;
+.theme-control:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 3px;
 }
 
-/* When the cart has items, mirror Astro's desktop two-column composition:
-   the product grid stays on the left and the selected-items panel sits in the
-   reserved right column. */
-@media (min-width: 1101px) {
-	.portfolio.shop-index .entry.has-cart > .cart-sidebar {
-		grid-column: 2;
-		grid-row: 2;
-	}
+.theme-moon,
+:where(:root[data-theme='dark']) .theme-sun {
+	display: none;
 }
 
-@media (max-width: 1100px) {
-	.portfolio.shop-index .entry.has-cart {
-		grid-template-columns: minmax(0, 1fr);
-	}
+:where(:root[data-theme='dark']) .theme-moon {
+	display: initial;
 }
 
-@media (max-width: 768px) {
-	.portfolio.shop-index .entry {
-		display: block;
-		margin-top: 2.5rem;
-	}
-
-	.portfolio.shop-index .shop-main {
-		display: block;
-		padding-bottom: 5rem;
-	}
+html:where([data-theme='dark']),
+:where(html[data-theme='dark']) body {
+	background: var(--nc-paper-dark);
 }
 
-@media (max-width: 700px) {
-	.portfolio.shop-index .entry {
-		display: block;
-		margin-top: 3.5rem;
-	}
-}
-
-.about .clause h2,
 .legal .clause h2 {
 	font-family: inherit;
 	font-optical-sizing: auto;
@@ -127,14 +116,18 @@ body {
 	font-size: 0.68rem;
 	letter-spacing: 0.18em;
 	text-transform: uppercase;
-	color: color-mix(in srgb, var(--ink) 65%, transparent);
+	color: color-mix(in srgb, var(--ink) 70%, transparent);
+}
+
+.footer-version {
+	font-size: 0.72rem;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.04em;
+	text-transform: none;
+	white-space: nowrap;
 }
 
 .journal-header > .header-meta { display: flex; align-items: baseline; gap: 1rem; }
-
-.footer-year {
-	margin: 0;
-}
 
 .footer-links {
 	display: flex;
@@ -180,7 +173,7 @@ body {
 	}
 }
 
-@media (prefers-color-scheme: dark) {
+:where(:root[data-theme='dark']) {
 	.site-footer {
 		--ink: var(--nc-ink-dark);
 	}
@@ -207,10 +200,7 @@ body {
 		align-items: flex-start;
 		gap: 0.9rem;
 	}
-	.portfolio.shop-index .header-meta { gap: 0.25rem; }
-	.portfolio.shop-index .entry.is-shop-list { margin-top: 2.5rem; }
 	.journal .journal-header,
-	.about .journal-header,
 	.legal .journal-header {
 		flex-direction: row;
 		align-items: baseline;
@@ -220,7 +210,6 @@ body {
 
 @media (max-width: 700px) {
 	.portfolio .entry-intro,
-	.about .entry-intro,
 	.legal .entry-intro,
 	.journal:not(.shop-journal) .entry-intro {
 		display: block;
@@ -235,181 +224,6 @@ body {
 .shop-journal .shop-detail .badge {
 	position: static;
 	inset: auto;
-}
-
-/* About. */
-.about {
-	--ink: #29251f;
-	--paper: #e8e5dc;
-	display: flex;
-	flex-direction: column;
-	box-sizing: border-box;
-	min-height: 100dvh;
-	padding: clamp(1.5rem, 4vw, 4rem) clamp(1.25rem, 6vw, 7rem) 0;
-	background:
-		linear-gradient(115deg, rgba(217, 232, 222, 0.78), transparent 42%),
-		radial-gradient(ellipse at 80% 18%, rgba(191, 214, 200, 0.5), transparent 32%),
-		var(--paper);
-	color: var(--ink);
-}
-
-.about .header-end {
-	display: flex;
-	align-items: center;
-	gap: 1.5rem;
-}
-
-.about .external {
-	color: var(--ink);
-	text-decoration: underline;
-	text-underline-offset: 0.2em;
-}
-
-.about .external:hover,
-.about .external:focus-visible {
-	color: color-mix(in srgb, var(--ink) 55%, transparent);
-}
-
-.about :focus-visible {
-	outline: 1px solid var(--ink);
-	outline-offset: 0.35rem;
-}
-
-@media (max-width: 700px) {
-	.about .entry {
-		display: block;
-		margin-top: 3.5rem;
-	}
-
-	.about .entry-intro {
-		position: static;
-		margin-bottom: 2.5rem;
-	}
-
-	.about h1 {
-		max-width: 12ch;
-	}
-}
-
-@media (prefers-color-scheme: dark) {
-	.about {
-		--ink: var(--nc-ink-dark);
-		--paper: var(--nc-paper-dark);
-		background:
-			linear-gradient(115deg, rgba(58, 92, 82, 0.42), transparent 42%),
-			radial-gradient(ellipse at 80% 18%, rgba(72, 112, 96, 0.3), transparent 32%),
-			var(--nc-paper-dark);
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.about .back-link,
-	.about .lang-link,
-	.about .edit-link,
-	.about .external {
-		transition: none;
-	}
-}
-
-/* 404. */
-.not-found {
-	--ink: #29251f;
-	--paper: #e8e5dc;
-	display: flex;
-	flex-direction: column;
-	box-sizing: border-box;
-	min-height: 100dvh;
-	padding: clamp(1.5rem, 4vw, 4rem) clamp(1.25rem, 6vw, 7rem) 0;
-	background:
-		linear-gradient(115deg, rgba(217, 232, 222, 0.78), transparent 42%),
-		radial-gradient(ellipse at 80% 18%, rgba(191, 214, 200, 0.5), transparent 32%),
-		var(--paper);
-	color: var(--ink);
-}
-
-.not-found .panel {
-	flex: 1;
-	display: grid;
-	align-content: center;
-	gap: 1.5rem;
-	width: 100%;
-	max-width: 46rem;
-	margin: 0 auto;
-	padding: clamp(3rem, 12vh, 9rem) 0;
-}
-
-.not-found .eyebrow {
-	margin: 0;
-	font-size: 0.68rem;
-	letter-spacing: 0.18em;
-	text-transform: uppercase;
-}
-
-.not-found h1 {
-	margin: 0;
-	font-family: 'Fraunces Variable', Georgia, serif;
-	font-size: clamp(2.5rem, 7vw, 5.5rem);
-	font-weight: 400;
-	font-optical-sizing: auto;
-	font-variation-settings: 'SOFT' 40, 'WONK' 1;
-	letter-spacing: -0.055em;
-	line-height: 0.92;
-}
-
-.not-found .body {
-	margin: 0;
-	max-width: 34rem;
-	font-size: clamp(0.95rem, 1.3vw, 1.1rem);
-	line-height: 1.65;
-	color: color-mix(in srgb, var(--ink) 78%, transparent);
-}
-
-.not-found .links {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 1.5rem;
-	margin-top: 1rem;
-}
-
-.not-found .links a {
-	font-size: 0.68rem;
-	letter-spacing: 0.14em;
-	text-transform: uppercase;
-	color: var(--ink);
-	text-decoration: none;
-	border-bottom: 1px solid color-mix(in srgb, var(--ink) 32%, transparent);
-	padding-bottom: 0.2rem;
-	transition:
-		color 200ms ease,
-		border-color 200ms ease;
-}
-
-.not-found .links a:hover,
-.not-found .links a:focus-visible {
-	color: color-mix(in srgb, var(--ink) 62%, transparent);
-	border-color: var(--ink);
-}
-
-.not-found :focus-visible {
-	outline: 1px solid var(--ink);
-	outline-offset: 0.35rem;
-}
-
-@media (prefers-color-scheme: dark) {
-	.not-found {
-		--ink: var(--nc-ink-dark);
-		--paper: var(--nc-paper-dark);
-		background:
-			linear-gradient(115deg, rgba(58, 92, 82, 0.42), transparent 42%),
-			radial-gradient(ellipse at 80% 18%, rgba(72, 112, 96, 0.3), transparent 32%),
-			var(--nc-paper-dark);
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.not-found .links a {
-		transition: none;
-	}
 }
 
 /* ShareButton. */
@@ -1275,7 +1089,7 @@ body {
 			}
 		}
 
-		@media (prefers-color-scheme: dark) {
+		:where(:root[data-theme='dark']) {
 			.editor {
 				--ink: var(--nc-ink-dark);
 				--paper: var(--nc-paper-dark);
@@ -1533,7 +1347,7 @@ body {
 		gap: 0.5rem;
 	}
 
-	@media (prefers-color-scheme: dark) {
+	:where(:root[data-theme='dark']) {
 		.page-editor__bar {
 			background: color-mix(in srgb, #191712 88%, transparent);
 			border-top-color: color-mix(in srgb, #e8e3d9 22%, transparent);

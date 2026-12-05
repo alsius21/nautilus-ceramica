@@ -367,12 +367,12 @@ export function getExhibition(slug: string): Exhibition | undefined {
 	return exhibitions.find((exhibition) => exhibition.slug === slug);
 }
 
-/** Relative og-image path (without base) for a work's first image. */
+/** Relative 1200x630 JPEG og-image path (without base) generated at build time for a work. */
 export function workOgImage(work: Work): string {
-	return `images/${work.images[0].file}.webp`;
+	return `og/works/${work.id}.jpg`;
 }
 
-/** Relative og-image path (without base) for an exhibition's first image. */
+/** Relative 1200x630 JPEG og-image path (without base) generated at build time for an exhibition. */
 export function exhibitionOgImage(exhibition: Exhibition): string {
-	return `images/${exhibition.images[0].file}.webp`;
+	return `og/exhibitions/${exhibition.slug}.jpg`;
 }

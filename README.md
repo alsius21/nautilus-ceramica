@@ -4,7 +4,7 @@
 
 **Una llar digital serena per a la ceràmica, el procés i el lloc.**
 
-**[Visita el web de Nautilus Ceràmica](https://alsius21.github.io/nautilus-ceramica/)**
+**[Visita el web de Nautilus Ceràmica](https://nautilusceramica.com/)**
 
 [![Built with React](https://img.shields.io/badge/built%20with-React-149ECA?logo=react&logoColor=white)](https://react.dev/)
 [![Built with Vite+](https://img.shields.io/badge/built%20with-Vite%2B-646CFF?logo=vite&logoColor=white)](https://viteplus.dev/)
@@ -25,7 +25,7 @@ El lloc és intencionadament petit i ràpid: sortida estàtica amb React i Vite+
 ## Idiomes
 
 - **Documentació del projecte:** català
-- **Idiomes del lloc web:** [català](https://alsius21.github.io/nautilus-ceramica/) (per defecte), [castellà](https://alsius21.github.io/nautilus-ceramica/es/) i [anglès](https://alsius21.github.io/nautilus-ceramica/en/)
+- **Idiomes del lloc web:** [català](https://nautilusceramica.com/) (per defecte), [castellà](https://nautilusceramica.com/es/) i [anglès](https://nautilusceramica.com/en/)
 
 ## Tecnologies
 
@@ -91,10 +91,7 @@ pnpm preview
 
 `pnpm build` genera el lloc estàtic preparat per a producció dins de `dist/`.
 
-El desplegament a GitHub Pages pren l'URL de la configuració de Pages. Per
-provar la compilació amb un altre domini, defineix `VITE_SITE_URL` amb l'URL
-completa, per exemple `https://nautilusceramica.com/`, tant per al build com
-per a les proves amb Playwright.
+El desplegament a Cloudflare (`wrangler.jsonc`) publica conjuntament els fitxers estàtics de `dist/` i l'endpoint `/api/inquiry` al domini `https://nautilusceramica.com/` (`pnpm cf:deploy`). Per provar la compilació amb un altre domini, defineix `VITE_SITE_URL` amb l'URL completa tant per al build com per a les proves amb Playwright.
 
 Abans d'obrir una MR, executa també les comprovacions de la branca:
 

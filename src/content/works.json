@@ -336,9 +336,9 @@
     "slugs": { "ca": "setrillera-ergonomica-blava", "es": "setrillera-ergonomica-blava", "en": "setrillera-ergonomica-blava" },
     "title": { "ca": "Setrillera ergonòmica blava", "es": "Aceitera azul ergonómica", "en": "Blue ergonomic oil can" },
     "description": {
-      "ca": "Setrillera ergonòmica amb tons blavosos",
-      "es": "Aceitera azul ergonómica",
-      "en": "Blue ergonomic oil can"
+      "ca": "Setrillera ergonòmica feta a mà, amb esmalt blau i contrastos en tons càlids.",
+      "es": "Aceitera ergonómica hecha a mano, con esmalte azul y contrastes en tonos cálidos.",
+      "en": "Handmade ergonomic oil bottle with a blue glaze and warm-toned contrasts."
     },
     "meta": {
       "ca": "Setrillera ergonòmica amb tons blavosos",
@@ -377,9 +377,9 @@
       {
         "file": "works/setrillera-ergonomica-blava/setrillera-ergonomica-blava-04",
         "alt": {
-          "ca": "Setrillera ergonòmica blava — detall 3",
-          "es": "Aceitera azul ergonómica — detall 3",
-          "en": "Blue ergonomic oil can — detall 3"
+          "ca": "Vista lateral de la setrillera ergonòmica blava",
+          "es": "Vista lateral de la aceitera azul ergonómica",
+          "en": "Side view of the blue ergonomic oil bottle"
         }
       }
     ],
