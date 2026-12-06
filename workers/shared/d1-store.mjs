@@ -412,10 +412,17 @@ export async function reorderExhibitions(db, orderedSlugs) {
 }
 
 export async function listEditorialPagesAdmin(db) {
-	const res = await db.prepare('SELECT page_key, content_json, updated_at FROM editorial_pages').all();
+	const res = await db
+		.prepare('SELECT page_key, content_json, updated_at, draft_json, draft_updated_at FROM editorial_pages')
+		.all();
 	const pages = {};
 	for (const row of res.results ?? []) {
-		pages[row.page_key] = { content: parseJson(row.content_json), updatedAt: row.updated_at };
+		pages[row.page_key] = {
+			content: parseJson(row.content_json),
+			updatedAt: row.updated_at,
+			draft: parseJson(row.draft_json, null),
+			draftUpdatedAt: row.draft_updated_at ?? null,
+		};
 	}
 	return pages;
 }
@@ -427,8 +434,8 @@ export async function saveEditorialPage(db, pageKey, rawContent, actor = 'admin'
 	await db.batch([
 		db
 			.prepare(
-				'INSERT INTO editorial_pages (page_key, content_json, updated_at) VALUES (?, ?, ?) ' +
-					'ON CONFLICT(page_key) DO UPDATE SET content_json = excluded.content_json, updated_at = excluded.updated_at',
+				'INSERT INTO editorial_pages (page_key, content_json, updated_at, draft_json, draft_updated_at) VALUES (?, ?, ?, NULL, NULL) ' +
+					'ON CONFLICT(page_key) DO UPDATE SET content_json = excluded.content_json, updated_at = excluded.updated_at, draft_json = NULL, draft_updated_at = NULL',
 			)
 			.bind(pageKey, JSON.stringify(content), now),
 		db
@@ -437,6 +444,27 @@ export async function saveEditorialPage(db, pageKey, rawContent, actor = 'admin'
 		bumpVersionStmt(db, now),
 	]);
 	return { pageKey, content, updatedAt: now };
+}
+
+export async function saveEditorialPageDraft(db, pageKey, rawContent) {
+	if (!PAGE_KEYS.includes(pageKey)) failValidation(`Pàgina no editable: «${pageKey}».`, 404);
+	const content = validateEditorialPage(pageKey, rawContent);
+	const now = new Date().toISOString();
+	const existing = await db.prepare('SELECT page_key FROM editorial_pages WHERE page_key = ?').bind(pageKey).first();
+	if (!existing) {
+		throw new SchemaError(`No s’ha trobat la pàgina «${pageKey}».`, 404);
+	}
+	await db
+		.prepare('UPDATE editorial_pages SET draft_json = ?, draft_updated_at = ? WHERE page_key = ?')
+		.bind(JSON.stringify(content), now, pageKey)
+		.run();
+	return { pageKey, draft: content, draftUpdatedAt: now };
+}
+
+export async function discardEditorialPageDraft(db, pageKey) {
+	if (!PAGE_KEYS.includes(pageKey)) failValidation(`Pàgina no editable: «${pageKey}».`, 404);
+	await db.prepare('UPDATE editorial_pages SET draft_json = NULL, draft_updated_at = NULL WHERE page_key = ?').bind(pageKey).run();
+	return { pageKey, discarded: true };
 }
 
 export async function listRevisions(db, entityType, entityId, limit = 25) {
@@ -464,7 +492,7 @@ export async function revertRevision(db, revisionId, actor = 'admin') {
 	if (row.entity_type === 'page') {
 		const content = validateEditorialPage(row.entity_id, snapshot);
 		await db.batch([
-			db.prepare('UPDATE editorial_pages SET content_json = ?, updated_at = ? WHERE page_key = ?').bind(JSON.stringify(content), now, row.entity_id),
+			db.prepare('UPDATE editorial_pages SET content_json = ?, updated_at = ?, draft_json = NULL, draft_updated_at = NULL WHERE page_key = ?').bind(JSON.stringify(content), now, row.entity_id),
 			db
 				.prepare("INSERT INTO content_revisions (entity_type, entity_id, action, snapshot_json, actor, created_at) VALUES ('page', ?, 'revert', ?, ?, ?)")
 				.bind(row.entity_id, JSON.stringify(content), actor, now),

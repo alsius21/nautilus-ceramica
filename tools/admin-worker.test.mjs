@@ -322,6 +322,47 @@ test('PBKDF2 session auth enforces 401/403, CSRF, durable D1 lockout, media magi
 		assert.equal(shopPatchRes.status, 200);
 		assert.equal((await shopPatchRes.json()).work.shop.status, 'sold');
 
+		// 6b. Editorial page draft PUT & DELETE
+		const pagesRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/pages', {
+				headers: { Cookie: cookiePair },
+			}),
+			env,
+		);
+		const { pages } = await pagesRes.json();
+		const homeDraftPayload = {
+			...pages.home.content,
+			ca: { ...pages.home.content.ca, eyebrow: 'Esborrany Worker' },
+		};
+		const saveDraftRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/pages/home/draft', {
+				method: 'PUT',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					Cookie: cookiePair,
+					'X-CSRF-Token': csrfToken,
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({ content: homeDraftPayload }),
+			}),
+			env,
+		);
+		assert.equal(saveDraftRes.status, 200);
+		assert.equal((await saveDraftRes.json()).page.draft.ca.eyebrow, 'Esborrany Worker');
+
+		const delDraftRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/pages/home/draft', {
+				method: 'DELETE',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					Cookie: cookiePair,
+					'X-CSRF-Token': csrfToken,
+				},
+			}),
+			env,
+		);
+		assert.equal(delDraftRes.status, 200);
+
 		// 7. Inquiries management (retry + GDPR erase)
 		const rec = await createInquiryRecord(db, {
 			locale: 'ca',
