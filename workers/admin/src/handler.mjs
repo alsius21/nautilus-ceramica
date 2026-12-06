@@ -34,27 +34,30 @@ import {
 } from './auth.mjs';
 import { handleAdminMediaGet, handleMediaUpload } from './media.mjs';
 
-const ADMIN_CSP = [
-	"default-src 'self'",
-	"script-src 'self' https://challenges.cloudflare.com",
-	"style-src 'self' 'unsafe-inline'",
-	"img-src 'self' data: blob: https://nautilusceramica.com",
-	"font-src 'self'",
-	"connect-src 'self' https://challenges.cloudflare.com",
-	'frame-src https://challenges.cloudflare.com',
-	"base-uri 'self'",
-	"form-action 'self'",
-	"frame-ancestors 'none'",
-].join('; ');
+function buildAdminCsp(env = {}) {
+	const publicOrigin = String(env.PUBLIC_SITE_ORIGIN ?? 'https://nautilusceramica.com').trim().replace(/\/+$/, '');
+	return [
+		"default-src 'self'",
+		"script-src 'self' https://challenges.cloudflare.com",
+		"style-src 'self' 'unsafe-inline'",
+		`img-src 'self' data: blob: ${publicOrigin}`,
+		"font-src 'self'",
+		"connect-src 'self' https://challenges.cloudflare.com",
+		'frame-src https://challenges.cloudflare.com',
+		"base-uri 'self'",
+		"form-action 'self'",
+		"frame-ancestors 'none'",
+	].join('; ');
+}
 
-function applyAdminSecurityHeaders(response, pathname) {
+function applyAdminSecurityHeaders(response, pathname, env = {}) {
 	const headers = new Headers(response.headers);
 	headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
 	headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 	headers.set('X-Content-Type-Options', 'nosniff');
 	headers.set('Referrer-Policy', 'no-referrer');
 	headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
-	headers.set('Content-Security-Policy', ADMIN_CSP);
+	headers.set('Content-Security-Policy', buildAdminCsp(env));
 	if (pathname.startsWith('/assets/')) {
 		headers.set('Cache-Control', 'public, max-age=31536000, immutable');
 	} else {
@@ -98,7 +101,7 @@ export async function handleAdminRequest(request, env = {}, deps = {}) {
 	const pathname = url.pathname;
 	const method = request.method;
 
-	const finalize = (res) => applyAdminSecurityHeaders(res, pathname);
+	const finalize = (res) => applyAdminSecurityHeaders(res, pathname, env);
 
 	if (pathname === '/robots.txt') {
 		return finalize(
@@ -150,6 +153,7 @@ export async function handleAdminRequest(request, env = {}, deps = {}) {
 				email: auth.email,
 				method: auth.method,
 				csrfToken: auth.csrfToken ?? null,
+				publicSiteOrigin: String(env.PUBLIC_SITE_ORIGIN ?? 'https://nautilusceramica.com').trim().replace(/\/+$/, ''),
 			}),
 		);
 	}

@@ -5,7 +5,6 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveSiteUrl } from './src/site.ts';
-import viteContentEditor from './tools/vite-content-editor.mjs';
 import { lightThemeColor, themeBootstrap } from './src/theme';
 
 function computeVersionInfo(mode: string) {
@@ -36,7 +35,6 @@ export default defineConfig(({ mode }) => {
 		base: resolveSiteUrl(env.VITE_SITE_URL).pathname,
 		publicDir: path.resolve(import.meta.dirname, './public'),
 		plugins: [
-			viteContentEditor(),
 			react(),
 			{
 				name: 'nautilus-theme',
