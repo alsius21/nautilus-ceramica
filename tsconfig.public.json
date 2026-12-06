@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "src/vite-env.d.ts",
+    "src/components.tsx",
+    "src/ThemeControl.tsx",
+    "src/App.tsx",
+    "src/main.tsx",
+    "src/routes.ts",
+    "src/seo.ts",
+    "src/consts.ts",
+    "src/site.ts",
+    "src/theme.ts",
+    "src/lib/**/*.ts",
+    "src/i18n/**/*.ts"
+  ]
+}

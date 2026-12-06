@@ -38,15 +38,16 @@ export function Footer({ locale, studio = false, children }: { locale: Locale; s
 	);
 }
 
-function StudioHeader({ locale, languageTarget, selection, section, detail = false }: {
+export function StudioHeader({ locale, languageTarget, selection, section, detail = false, defaultOpen = false }: {
 	locale: Locale;
 	languageTarget: (code: Locale) => string;
 	selection?: React.ReactNode;
 	section?: 'gallery' | 'exhibitions' | 'shop' | 'about';
 	detail?: boolean;
+	defaultOpen?: boolean;
 }) {
 	const { studio } = useContent();
-	const [menuOpen, setMenuOpen] = useState(false);
+	const [menuOpen, setMenuOpen] = useState(defaultOpen);
 	const menuButton = useRef<HTMLButtonElement>(null);
 	const languageMenu = useRef<HTMLDetailsElement>(null);
 	const menuId = useId();
@@ -54,9 +55,9 @@ function StudioHeader({ locale, languageTarget, selection, section, detail = fal
 	const current = detail ? 'location' : 'page';
 
 	useEffect(() => {
-		setMenuOpen(false);
+		setMenuOpen(defaultOpen);
 		languageMenu.current?.removeAttribute('open');
-	}, [pathname]);
+	}, [pathname, defaultOpen]);
 
 	return (
 		<header className="studio-header" onKeyDown={(event) => {
@@ -152,19 +153,39 @@ export function ShareButton({ title, text, locale }: { title: string; text: stri
 	);
 }
 
-function StudioImage({ image, alt, sizes, priority = false, locale }: {
+type ImageAspect = 'wide' | 'square' | 'portrait';
+type ImageExtreme = 'tall' | 'wide';
+
+export function classifyImageAspect(image: ContentImage, category?: Work['category']): {
+	aspect: ImageAspect;
+	extreme?: ImageExtreme;
+	ratio?: number;
+} {
+	const ratio = image.width && image.height ? image.width / image.height : undefined;
+	const wide = Boolean(ratio !== undefined && ratio > 1);
+	const square = ratio === 1 || ['bowl', 'cup', 'juicer', 'plate'].includes(category ?? '');
+	const aspect: ImageAspect = wide ? 'wide' : square ? 'square' : 'portrait';
+	const extreme: ImageExtreme | undefined =
+		ratio !== undefined && ratio < 0.6 ? 'tall' : ratio !== undefined && ratio > 2.2 ? 'wide' : undefined;
+	return { aspect, extreme, ratio };
+}
+
+export function StudioImage({ image, alt, sizes, priority = false, locale, className, dataAspect, dataExtreme }: {
 	image: ContentImage;
 	alt?: string;
 	sizes: string;
 	priority?: boolean;
 	locale: Locale;
+	className?: string;
+	dataAspect?: ImageAspect;
+	dataExtreme?: ImageExtreme;
 }) {
 	const [pending, setPending] = useState(false);
 	const imageRef = useRef<HTMLImageElement>(null);
 	const resolver = useImageUrlResolver();
 	const src = imageUrl(image, BASE, resolver);
 	const srcSet = imageSrcSet(image, BASE, resolver);
-	const resolvedAlt = alt ?? image.alt[locale];
+	const resolvedAlt = alt ?? image.alt?.[locale] ?? '';
 
 	useEffect(() => {
 		if (!priority || imageRef.current?.complete) return;
@@ -173,7 +194,7 @@ function StudioImage({ image, alt, sizes, priority = false, locale }: {
 	}, [src, priority]);
 
 	return (
-		<div className="studio-image">
+		<div className={className ? `studio-image ${className}` : 'studio-image'} data-aspect={dataAspect} data-extreme={dataExtreme}>
 			<img ref={imageRef} src={src} srcSet={srcSet} sizes={srcSet ? sizes : undefined}
 				width={image.width} height={image.height} alt={resolvedAlt}
 				loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined}
@@ -195,6 +216,8 @@ export function Welcome({ locale }: { locale: Locale }) {
 	const secondary =
 		snapshot.works.find((work) => work.featuredSlot === 'secondary' && work.id !== primary?.id) ??
 		snapshot.works.find((work) => work.id !== primary?.id);
+	const primaryImage = primary?.images[0];
+	const secondaryImage = secondary?.images[0];
 	const galleryHref = localeUrl(locale, `/${t(locale, 'gallery.path')}`);
 	const titleLines = copy.title.split('\n');
 
@@ -213,14 +236,14 @@ export function Welcome({ locale }: { locale: Locale }) {
 					<Link className="studio-explore" to={galleryHref}>{copy.exploreCta} <span aria-hidden="true">↗</span></Link>
 				</div>
 				<div className="studio-featured">
-					{primary && (
+					{primary && primaryImage && (
 						<Link className="studio-plate" to={localeUrl(locale, `/${t(locale, 'gallery.path')}/${getSlug(primary, locale)}`)}>
-							<StudioImage image={primary.images[0]} locale={locale} sizes="(max-width: 760px) 80vw, (max-width: 1600px) 43vw, 688px" priority />
+							<StudioImage image={primaryImage} locale={locale} sizes="(max-width: 760px) 80vw, (max-width: 1600px) 43vw, 688px" priority />
 						</Link>
 					)}
-					{secondary && (
+					{secondary && secondaryImage && (
 						<Link className="studio-chess" to={localeUrl(locale, `/${t(locale, 'gallery.path')}/${getSlug(secondary, locale)}`)}>
-							<StudioImage image={secondary.images[0]} locale={locale} sizes="(max-width: 760px) 35vw, 280px" />
+							<StudioImage image={secondaryImage} locale={locale} sizes="(max-width: 760px) 35vw, 280px" />
 						</Link>
 					)}
 				</div>
@@ -247,7 +270,7 @@ function useArchiveHeading() {
 export function Gallery({ locale }: { locale: Locale }) {
 	const snapshot = useContent();
 	const copy = getHome(locale, snapshot);
-	const pieces = snapshot.works.filter((work) => work.showInGallery !== false);
+	const pieces = snapshot.works.filter((work) => work.showInGallery !== false && work.images.length > 0);
 	const heading = useArchiveHeading();
 	return (
 		<main className="studio-page studio-archive">
@@ -257,41 +280,45 @@ export function Gallery({ locale }: { locale: Locale }) {
 					<h1 id="gallery-title" ref={heading} tabIndex={-1}>{copy.galleryTitle}</h1>
 					<p>{copy.galleryDescription}</p>
 				</header>
-				<ul className="studio-art-grid">
-					{pieces.map((work, index) => {
-						const image = work.images[0];
-						const title = work.title[locale];
-						const titleId = `gallery-piece-${work.id}`;
-						return (
-							<li className="studio-art-card" key={work.id} data-category={work.category}>
-								<Link to={localeUrl(locale, `/${t(locale, 'gallery.path')}/${getSlug(work, locale)}`)} aria-labelledby={titleId}>
-									<StudioImage image={image} locale={locale} priority={index === 0}
-										sizes="(max-width: 700px) 78vw, (max-width: 1600px) 29vw, 460px" />
-									<h2 id={titleId}>{title}</h2>
-								</Link>
-							</li>
-						);
-					})}
-				</ul>
+				{pieces.length === 0 ? (
+					<p className="studio-empty">{t(locale, 'gallery.empty')}</p>
+				) : (
+					<ul className="studio-art-grid">
+						{pieces.map((work, index) => {
+							const image = work.images[0];
+							if (!image) return null;
+							const title = work.title[locale];
+							const titleId = `gallery-piece-${work.id}`;
+							return (
+								<li className="studio-art-card" key={work.id} data-category={work.category}>
+									<Link to={localeUrl(locale, `/${t(locale, 'gallery.path')}/${getSlug(work, locale)}`)} aria-labelledby={titleId}>
+										<StudioImage image={image} locale={locale} priority={index === 0}
+											sizes="(max-width: 700px) 78vw, (max-width: 1600px) 29vw, 460px" />
+										<h2 id={titleId}>{title}</h2>
+									</Link>
+								</li>
+							);
+						})}
+					</ul>
+				)}
 			</section>
 			<Footer locale={locale} studio />
 		</main>
 	);
 }
 
-function PiecePhotos({ locale, front, secondary, caption, category }: {
+export function PiecePhotos({ locale, front, secondary, caption, category }: {
 	locale: Locale;
-	front: ContentImage;
+	front?: ContentImage;
 	secondary?: ContentImage;
 	caption?: string;
 	category?: Work['category'];
 }) {
-	const square = (front.width && front.height && front.width === front.height) || ['bowl', 'cup', 'juicer', 'plate'].includes(category ?? '');
-	const wide = Boolean(front.width && front.height && front.width > front.height);
-	const aspect = wide ? 'wide' : square ? 'square' : 'portrait';
+	if (!front) return null;
+	const { aspect, extreme } = classifyImageAspect(front, category);
 
 	return (
-		<div className="studio-piece-photos" data-aspect={aspect} data-layout={secondary ? 'pair' : 'single'}>
+		<div className="studio-piece-photos" data-aspect={aspect} data-extreme={extreme} data-layout={secondary ? 'pair' : 'single'}>
 			<figure className="studio-front">
 				<StudioImage image={front} locale={locale}
 					sizes={secondary ? '(max-width: 760px) 68vw, (max-width: 1600px) 33vw, 525px' : '(max-width: 760px) 75vw, (max-width: 1600px) 43vw, 690px'} priority />
@@ -306,28 +333,15 @@ function PiecePhotos({ locale, front, secondary, caption, category }: {
 	);
 }
 
-function MorePiecePhotos({ locale, images }: { locale: Locale; images: ContentImage[] }) {
-	const resolver = useImageUrlResolver();
+export function MorePiecePhotos({ locale, images }: { locale: Locale; images: ContentImage[] }) {
 	if (!images.length) return null;
 	return (
-		<div className="studio-more-photos">
-			{images.map((image) => {
-				const src = imageUrl(image, BASE, resolver);
-				const srcSet = imageSrcSet(image, BASE, resolver);
-				return (
-					<img
-						key={image.r2Key ?? image.file}
-						src={src}
-						srcSet={srcSet}
-						sizes={srcSet ? '(max-width: 760px) 44vw, 256px' : undefined}
-						alt={image.alt[locale]}
-						width={image.width}
-						height={image.height}
-						loading="lazy"
-						decoding="async"
-					/>
-				);
-			})}
+		<div className="studio-more-photos" data-count={images.length === 1 ? '1' : undefined}>
+			{images.map((image) => (
+				<figure key={image.r2Key ?? image.file}>
+					<StudioImage image={image} locale={locale} sizes="(max-width: 760px) 44vw, 256px" />
+				</figure>
+			))}
 		</div>
 	);
 }
@@ -365,21 +379,24 @@ function ArchiveJournal({ locale, section, languageTarget, title, description, c
 				</header>
 				{!isExhibition ? (
 					<PiecePhotos locale={locale} front={front} secondary={secondary} category={category} />
-				) : (
+				) : images.length > 0 ? (
 					<div className="studio-archive-photos">
 						{images.map((image, index) => {
-							const portraitWidth = image.width && image.height && image.height > image.width
-								? `${Math.round(92 * image.width / image.height)}svh`
-								: undefined;
+							const { aspect, extreme, ratio } = classifyImageAspect(image);
+							const portraitWidth = ratio !== undefined && ratio >= 0.6 && ratio < 1
+								? `${Math.round(92 * ratio)}svh`
+								: extreme === 'tall'
+									? '54svh'
+									: undefined;
 							return (
 								<figure key={image.r2Key ?? image.file} style={portraitWidth ? { maxWidth: portraitWidth } : undefined}>
-									<StudioImage image={image} locale={locale} priority={index === 0}
+									<StudioImage image={image} locale={locale} priority={index === 0} dataAspect={aspect} dataExtreme={extreme}
 										sizes="(max-width: 760px) 89vw, (max-width: 1600px) 53vw, 840px" />
 								</figure>
 							);
 						})}
 					</div>
-				)}
+				) : null}
 			</article>
 			{!isExhibition && <MorePiecePhotos locale={locale} images={remaining} />}
 			<Footer locale={locale} studio />
@@ -423,36 +440,46 @@ export function Exhibitions({ locale }: { locale: Locale }) {
 					<h1 id="exhibitions-title" ref={heading} tabIndex={-1}>{copy.exhibitionsTitle}</h1>
 					<p>{copy.exhibitionsDescription}</p>
 				</header>
-				{snapshot.exhibitions.map((exhibition, index) => {
-					const detail = localeUrl(locale, `/${t(locale, 'exhibitions.path')}/${exhibition.slug}`);
-					const [cover, ...otherImages] = exhibition.images;
-					return (
-						<article className="studio-exhibit" key={exhibition.slug}>
-							<div className="studio-exhibit-copy">
-								<p className="studio-kicker">
-									{exhibition.url ? <a href={exhibition.url} target="_blank" rel="noopener noreferrer">{exhibition.venue[locale]}</a> : exhibition.venue[locale]}
-								</p>
-								<h2><Link to={detail}>{exhibition.title[locale]} <span aria-hidden="true">↗</span></Link></h2>
-								<p>{exhibition.description[locale]}</p>
-							</div>
-							<div className="studio-exhibit-photos">
-								<Link to={detail} className="studio-exhibit-cover">
-									<StudioImage image={cover} locale={locale} priority={index === 0}
-										sizes="(max-width: 760px) 89vw, (max-width: 1600px) 54vw, 860px" />
-								</Link>
-								{otherImages.length > 0 && (
-									<div className="studio-exhibit-thumbs">
-										{otherImages.map((image) => (
-											<Link to={detail} key={image.r2Key ?? image.file}>
-												<StudioImage image={image} locale={locale} sizes="(max-width: 760px) 42vw, 240px" />
+				{snapshot.exhibitions.length === 0 ? (
+					<p className="studio-empty">{t(locale, 'exhibitions.empty')}</p>
+				) : (
+					snapshot.exhibitions.map((exhibition, index) => {
+						const detail = localeUrl(locale, `/${t(locale, 'exhibitions.path')}/${exhibition.slug}`);
+						const [cover, ...otherImages] = exhibition.images;
+						const coverShape = cover ? classifyImageAspect(cover) : undefined;
+						return (
+							<article className="studio-exhibit" key={exhibition.slug}>
+								<div className="studio-exhibit-copy">
+									<p className="studio-kicker">
+										{exhibition.url ? <a href={exhibition.url} target="_blank" rel="noopener noreferrer">{exhibition.venue[locale]}</a> : exhibition.venue[locale]}
+									</p>
+									<h2><Link to={detail}>{exhibition.title[locale]} <span aria-hidden="true">↗</span></Link></h2>
+									<p>{exhibition.description[locale]}</p>
+								</div>
+								{(cover || otherImages.length > 0) && (
+									<div className="studio-exhibit-photos">
+										{cover && (
+											<Link to={detail} className="studio-exhibit-cover">
+												<StudioImage image={cover} locale={locale} priority={index === 0}
+													dataAspect={coverShape?.aspect} dataExtreme={coverShape?.extreme}
+													sizes="(max-width: 760px) 89vw, (max-width: 1600px) 54vw, 860px" />
 											</Link>
-										))}
+										)}
+										{otherImages.length > 0 && (
+											<div className="studio-exhibit-thumbs" data-count={otherImages.length === 1 ? '1' : undefined}>
+												{otherImages.map((image) => (
+													<Link to={detail} key={image.r2Key ?? image.file}>
+														<StudioImage image={image} locale={locale} sizes="(max-width: 760px) 42vw, 240px" />
+													</Link>
+												))}
+											</div>
+										)}
 									</div>
 								)}
-							</div>
-						</article>
-					);
-				})}
+							</article>
+						);
+					})
+				)}
 			</section>
 			<Footer locale={locale} studio />
 		</main>
@@ -611,7 +638,7 @@ type ShopCard = {
 	size: string;
 	search: string;
 	href: string;
-	image: ContentImage;
+	image?: ContentImage;
 };
 
 function shopCards(locale: Locale, availableWorks: readonly Work[]): ShopCard[] {
@@ -752,7 +779,7 @@ function loadTurnstile(): Promise<TurnstileApi> {
 	return turnstileScriptPromise;
 }
 
-function InquiryForm({ locale, selected, onSuccess }: { locale: Locale; selected: Work[]; onSuccess: () => void }) {
+export function InquiryForm({ locale, selected, onSuccess }: { locale: Locale; selected: Work[]; onSuccess: () => void }) {
 	const [feedback, setFeedback] = useState('');
 	const [feedbackTone, setFeedbackTone] = useState<'error' | 'success'>('error');
 	const [busy, setBusy] = useState(false);
@@ -939,11 +966,22 @@ function InquiryForm({ locale, selected, onSuccess }: { locale: Locale; selected
 	);
 }
 
-function CartUI({ locale, items, setItems }: { locale: Locale; items: string[]; setItems: React.Dispatch<React.SetStateAction<string[]>> }) {
+export function CartUI({ locale, items, setItems, defaultOpen = false }: {
+	locale: Locale;
+	items: string[];
+	setItems: React.Dispatch<React.SetStateAction<string[]>>;
+	defaultOpen?: boolean;
+}) {
 	const { works } = useContent();
 	const dialog = useRef<HTMLDialogElement>(null);
 	const id = useId();
 	const titleId = useId();
+
+	useEffect(() => {
+		if (defaultOpen && dialog.current && !dialog.current.open) {
+			dialog.current.showModal();
+		}
+	}, [defaultOpen]);
 	const entries = items.map((id) => works.find((work) => work.id === id)).filter((work): work is Work => Boolean(work));
 	const total = entries.reduce((sum, work) => sum + (work.shop.price ?? 0), 0);
 	const hasInquiry = entries.some((work) => work.shop.price === undefined);
@@ -1092,22 +1130,27 @@ export function Shop({ locale }: { locale: Locale }) {
 				{cards.length === 0 ? <p className="studio-count">{t(locale, 'shop.empty')}</p> : (
 					<>
 						<p className="studio-count" role="status">{COUNT_LABELS[locale](visible.length)}</p>
-						{visible.length === 0 && <p className="studio-filter-empty">{copy.empty}</p>}
-						<section className="studio-grid" aria-label={copyText.shopTitle}>
-							{visible.map((card, index) => (
-								<article key={card.id} className="studio-card" data-piece={card.id} data-category={card.category}>
-									<Link to={card.href}>
-										<StudioImage image={card.image} locale={locale} priority={index === 0}
-											sizes="(max-width: 760px) 65vw, (max-width: 1600px) 24vw, 380px" />
-										<h2>{card.title}</h2>
-										<div className="studio-card-meta">
-											<span>{shopEnabled && card.status === 'inquiry' ? t(locale, 'studio.price_inquiry') : card.statusLabel}</span>
-											{shopEnabled && card.price !== undefined && <span className="studio-card-price">{shopPrice(card.price, locale)}</span>}
-										</div>
-									</Link>
-								</article>
-							))}
-						</section>
+						{visible.length === 0 ? (
+							<p className="studio-filter-empty">{copy.empty}</p>
+						) : (
+							<section className="studio-grid" aria-label={copyText.shopTitle}>
+								{visible.map((card, index) => (
+									<article key={card.id} className="studio-card" data-piece={card.id} data-category={card.category}>
+										<Link to={card.href}>
+											{card.image && (
+												<StudioImage image={card.image} locale={locale} priority={index === 0}
+													sizes="(max-width: 760px) 65vw, (max-width: 1600px) 24vw, 380px" />
+											)}
+											<h2>{card.title}</h2>
+											<div className="studio-card-meta">
+												<span>{shopEnabled && card.status === 'inquiry' ? t(locale, 'studio.price_inquiry') : card.statusLabel}</span>
+												{shopEnabled && card.price !== undefined && <span className="studio-card-price">{shopPrice(card.price, locale)}</span>}
+											</div>
+										</Link>
+									</article>
+								))}
+							</section>
+						)}
 					</>
 				)}
 			</div>
@@ -1125,10 +1168,7 @@ export function ShopJournal({ locale, work }: { locale: Locale; work: Work }) {
 	const related = getRelatedWorks(work, works);
 	const cart = useCart();
 	const added = cart.items.includes(work.id);
-	const [front, ...otherImages] = work.images;
-	const lateral = otherImages.find((image) => image.file.endsWith('/setrillera-ergonomica-blava-04'));
-	const secondary = lateral ?? otherImages[0];
-	const remaining = otherImages.filter((image) => image !== secondary);
+	const [front, secondary, ...remaining] = work.images;
 	const canSelect = shopEnabled && shop.status !== 'sold' && shop.status !== 'reserved';
 
 	return (
@@ -1148,8 +1188,7 @@ export function ShopJournal({ locale, work }: { locale: Locale; work: Work }) {
 						<span className="studio-piece-status" data-status={shop.status}>{t(locale, `shop.status.${shop.status}` as TKey)}</span>
 					</div>
 				</header>
-				<PiecePhotos locale={locale} front={front} secondary={secondary} category={work.category}
-					caption={lateral ? t(locale, 'studio.side_view') : undefined} />
+				<PiecePhotos locale={locale} front={front} secondary={secondary} category={work.category} />
 				<div className="studio-piece-details">
 					<p className="studio-piece-description">{description}</p>
 					{canSelect && (
@@ -1187,6 +1226,7 @@ export function ShopJournal({ locale, work }: { locale: Locale; work: Work }) {
 }
 
 export function RelatedPieces({ pieces, category, locale }: { pieces: readonly Work[]; category?: Work['category']; locale: Locale }) {
+	if (pieces.length === 0) return null;
 	const copy = {
 		ca: { eyebrow: 'També et pot interessar', title: 'Peces que dialoguen amb aquesta', view: 'Veure la peça' },
 		es: { eyebrow: 'También te puede interesar', title: 'Piezas que dialogan con esta', view: 'Ver la pieza' },
@@ -1203,18 +1243,23 @@ export function RelatedPieces({ pieces, category, locale }: { pieces: readonly W
 				<h2 id="related-title">{heading}</h2>
 			</div>
 			<ul className="studio-related-grid">
-				{pieces.map((piece) => (
-					<li className="studio-related-card" key={piece.id} data-category={piece.category}>
-						<Link to={localeUrl(locale, `/${t(locale, 'shop.path')}/${t(locale, 'shop.article.path')}/${getSlug(piece, locale)}`)} aria-label={`${piece.title[locale]} — ${labels.view}`}>
-							<StudioImage image={piece.images[0]} locale={locale}
-								sizes="(max-width: 760px) 78vw, (max-width: 1600px) 28vw, 420px" />
-							<div className="studio-related-meta">
-								<h3>{piece.title[locale]}</h3>
-								<span className="studio-related-action">{labels.view} <span aria-hidden="true">→</span></span>
-							</div>
-						</Link>
-					</li>
-				))}
+				{pieces.map((piece) => {
+					const cover = piece.images[0];
+					return (
+						<li className="studio-related-card" key={piece.id} data-category={piece.category}>
+							<Link to={localeUrl(locale, `/${t(locale, 'shop.path')}/${t(locale, 'shop.article.path')}/${getSlug(piece, locale)}`)} aria-label={`${piece.title[locale]} — ${labels.view}`}>
+								{cover && (
+									<StudioImage image={cover} locale={locale}
+										sizes="(max-width: 760px) 78vw, (max-width: 1600px) 28vw, 420px" />
+								)}
+								<div className="studio-related-meta">
+									<h3>{piece.title[locale]}</h3>
+									<span className="studio-related-action">{labels.view} <span aria-hidden="true">→</span></span>
+								</div>
+							</Link>
+						</li>
+					);
+				})}
 			</ul>
 		</section>
 	);
