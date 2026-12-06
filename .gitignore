@@ -1,5 +1,7 @@
 # build output
 dist/
+dist-admin/
+workers/site/generated/
 .migration/
 build/
 storybook-static/

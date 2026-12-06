@@ -196,6 +196,14 @@ const headersFile = [
 ].join('\n');
 await writeFile(path.join(root, '_headers'), headersFile);
 
+const generatedDir = path.resolve('workers', 'site', 'generated');
+await mkdir(generatedDir, { recursive: true });
+await writeFile(
+	path.join(generatedDir, 'asset-manifest.mjs'),
+	`export const assetManifest = ${JSON.stringify({ js, css, csp }, null, 2)};\n`,
+	'utf8',
+);
+
 // Service worker — lean app-shell precache + on-demand runtime caching.
 const { generateSW } = await import('workbox-build');
 await generateSW({

@@ -1,0 +1,51 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "nautilus-ceramica",
+	"main": "workers/site/src/index.mjs",
+	"compatibility_date": "2026-12-01",
+	"routes": [
+		{
+			"pattern": "nautilusceramica.com",
+			"custom_domain": true
+		}
+	],
+	"assets": {
+		"directory": "./dist",
+		"not_found_handling": "404-page",
+		"run_worker_first": [
+			"/*",
+			"!/assets/*",
+			"!/images/*",
+			"!/og/*",
+			"!/sw.js",
+			"!/manifest.webmanifest",
+			"!/*.svg",
+			"!/*.png",
+			"!/*.ico"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "nautilus-cms",
+			"database_id": "<REPLACE_WITH_D1_DATABASE_ID>",
+			"migrations_dir": "migrations"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "MEDIA",
+			"bucket_name": "nautilus-media"
+		}
+	],
+	"send_email": [
+		{
+			"name": "EMAIL"
+		}
+	],
+	"vars": {
+		"INQUIRY_FROM_EMAIL": "info@nautilusceramica.com",
+		"ALLOWED_ORIGINS": "https://nautilusceramica.com,https://www.nautilusceramica.com",
+		"ALLOWED_TURNSTILE_HOSTNAMES": "nautilusceramica.com,www.nautilusceramica.com"
+	}
+}
