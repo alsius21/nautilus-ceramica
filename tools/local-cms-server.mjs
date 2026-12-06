@@ -217,6 +217,7 @@ export async function startLocalCmsServers({
 				PUBLIC_SITE_ORIGIN: publicOrigin,
 				INQUIRY_FROM_EMAIL: 'info@nautilusceramica.com',
 				INQUIRY_TO_EMAIL: 'info@nautilusceramica.com',
+				SPELLCHECK_UPSTREAM_DISABLED: 'true',
 			};
 			const webRes = await handleAdminRequest(webReq, env, { fetch: turnstileMockFetch });
 			await writeWebResponse(res, webRes);

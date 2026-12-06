@@ -5,6 +5,7 @@ import { listPages, savePage, type AdminPageKey, type EditorialPagesMap } from '
 import { RevisionHistory } from './RevisionList';
 import { analyzeEditorialPageSeo } from './seo-analyzer';
 import { SeoAuditPanel } from './SeoAuditPanel';
+import { SpellcheckField, useDictionary } from './SpellcheckField';
 
 function focusPageField(fieldKey: string, switchLocale: (code: Locale) => void) {
 	const match = /\.(ca|es|en)$/.exec(fieldKey);
@@ -155,24 +156,28 @@ export function PagesPanel() {
 						)}
 						{selectedKey === 'home' && (
 							<HomeFields
+								locale={locale}
 								value={(draft as Record<Locale, HomeContent>)[locale]}
 								onChange={(next) => setDraft({ ...(draft as Record<Locale, HomeContent>), [locale]: next })}
 							/>
 						)}
 						{selectedKey === 'about' && (
 							<AboutFields
+								locale={locale}
 								value={(draft as Record<Locale, AboutContent>)[locale]}
 								onChange={(next) => setDraft({ ...(draft as Record<Locale, AboutContent>), [locale]: next })}
 							/>
 						)}
 						{selectedKey === 'legal' && (
 							<LegalFields
+								locale={locale}
 								value={(draft as Record<Locale, LegalContent>)[locale]}
 								onChange={(next) => setDraft({ ...(draft as Record<Locale, LegalContent>), [locale]: next })}
 							/>
 						)}
 						{selectedKey === 'cookies' && (
 							<CookiesFields
+								locale={locale}
 								value={(draft as Record<Locale, CookiesContent>)[locale]}
 								onChange={(next) => setDraft({ ...(draft as Record<Locale, CookiesContent>), [locale]: next })}
 							/>
@@ -192,6 +197,7 @@ export function PagesPanel() {
 								onFocusField={(key) => focusPageField(key, setLocale)}
 							/>
 						)}
+						{selectedKey === 'studio' && <DictionaryManager />}
 						<RevisionHistory
 							key={selectedKey}
 							entityType="page"
@@ -215,6 +221,7 @@ function TextField({
 	multiline = false,
 	type = 'text',
 	fieldKey,
+	locale,
 }: {
 	label: string;
 	value: string;
@@ -222,16 +229,97 @@ function TextField({
 	multiline?: boolean;
 	type?: string;
 	fieldKey?: string;
+	locale?: Locale;
 }) {
+	if (locale && type === 'text') {
+		return (
+			<SpellcheckField
+				label={label}
+				locale={locale}
+				multiline={multiline}
+				fieldKey={fieldKey}
+				value={value}
+				onChange={onChange}
+			/>
+		);
+	}
 	return (
 		<label className="field" data-field-key={fieldKey}>
 			<span className="field-label">{label}</span>
 			{multiline ? (
-				<textarea rows={3} value={value} onChange={(e) => onChange(e.target.value)} />
+				<textarea rows={3} spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} />
 			) : (
-				<input type={type} value={value} onChange={(e) => onChange(e.target.value)} />
+				<input type={type} spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} />
 			)}
 		</label>
+	);
+}
+
+function DictionaryManager() {
+	const { terms, addTerm, removeTerm } = useDictionary();
+	const [newTerm, setNewTerm] = useState('');
+	const [newLocale, setNewLocale] = useState<'all' | Locale>('all');
+	const [busy, setBusy] = useState(false);
+
+	const submit = async () => {
+		const clean = newTerm.trim();
+		if (!clean || busy) return;
+		setBusy(true);
+		try {
+			await addTerm(clean, newLocale);
+			setNewTerm('');
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	return (
+		<section className="admin-card stack-sm" aria-label="Diccionari del taller">
+			<strong>Diccionari del taller ({terms.length})</strong>
+			<p className="field-hint">Termes propis de ceràmica i noms que el corrector no marcarà mai com a error.</p>
+			<div className="dict-add-row">
+				<input
+					type="text"
+					spellCheck={false}
+					placeholder="Nou terme (p. ex. RakuNou)"
+					value={newTerm}
+					onChange={(e) => setNewTerm(e.target.value)}
+					onKeyDown={(e) => {
+						if (e.key === 'Enter') {
+							e.preventDefault();
+							void submit();
+						}
+					}}
+				/>
+				<select aria-label="Idioma del terme" value={newLocale} onChange={(e) => setNewLocale(e.target.value as 'all' | Locale)}>
+					<option value="all">Tots</option>
+					<option value="ca">CA</option>
+					<option value="es">ES</option>
+					<option value="en">EN</option>
+				</select>
+				<button type="button" className="btn" disabled={busy || !newTerm.trim()} onClick={() => void submit()}>
+					Afegir terme
+				</button>
+			</div>
+			<ul className="dict-chip-list">
+				{terms.map((entry) => (
+					<li key={entry.term} className="dict-chip">
+						<span>{entry.term}</span>
+						<span className="dict-chip-loc">{entry.locale.toUpperCase()}</span>
+						{entry.createdBy !== 'seed' && (
+							<button
+								type="button"
+								className="dict-chip-del"
+								aria-label={`Eliminar terme ${entry.term}`}
+								onClick={() => void removeTerm(entry.term)}
+							>
+								×
+							</button>
+						)}
+					</li>
+				))}
+			</ul>
+		</section>
 	);
 }
 
@@ -251,11 +339,13 @@ function StudioFields({ value, onChange }: { value: StudioSettings; onChange: (n
 				<div key={code} className="admin-card stack-sm" style={{ background: 'var(--paper)' }}>
 					<strong>Avís botiga tancada ({LOCALE_NAMES[code]})</strong>
 					<TextField
+						locale={code}
 						label="Títol"
 						value={value.shopDisabledTitle[code]}
 						onChange={(v) => onChange({ ...value, shopDisabledTitle: { ...value.shopDisabledTitle, [code]: v } })}
 					/>
 					<TextField
+						locale={code}
 						label="Descripció"
 						multiline
 						value={value.shopDisabledDescription[code]}
@@ -267,96 +357,96 @@ function StudioFields({ value, onChange }: { value: StudioSettings; onChange: (n
 	);
 }
 
-function HomeFields({ value, onChange }: { value: HomeContent; onChange: (next: HomeContent) => void }) {
+function HomeFields({ locale, value, onChange }: { locale: Locale; value: HomeContent; onChange: (next: HomeContent) => void }) {
 	return (
 		<div className="stack-md">
 			<div className="grid-2">
-				<TextField fieldKey="eyebrow" label="Subtítol superior (eyebrow)" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
-				<TextField fieldKey="exploreCta" label="Botó principal" value={value.exploreCta} onChange={(exploreCta) => onChange({ ...value, exploreCta })} />
+				<TextField locale={locale} fieldKey="eyebrow" label="Subtítol superior (eyebrow)" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
+				<TextField locale={locale} fieldKey="exploreCta" label="Botó principal" value={value.exploreCta} onChange={(exploreCta) => onChange({ ...value, exploreCta })} />
 			</div>
-			<TextField fieldKey="title" label="Títol de portada (salt de línia opcional)" multiline value={value.title} onChange={(title) => onChange({ ...value, title })} />
-			<TextField fieldKey="description" label="Descripció de portada" multiline value={value.description} onChange={(description) => onChange({ ...value, description })} />
+			<TextField locale={locale} fieldKey="title" label="Títol de portada (salt de línia opcional)" multiline value={value.title} onChange={(title) => onChange({ ...value, title })} />
+			<TextField locale={locale} fieldKey="description" label="Descripció de portada" multiline value={value.description} onChange={(description) => onChange({ ...value, description })} />
 			<div className="grid-2">
-				<TextField label="Títol Galeria" value={value.galleryTitle} onChange={(galleryTitle) => onChange({ ...value, galleryTitle })} />
-				<TextField label="Descripció Galeria" value={value.galleryDescription} onChange={(galleryDescription) => onChange({ ...value, galleryDescription })} />
-				<TextField label="Títol Botiga" value={value.shopTitle} onChange={(shopTitle) => onChange({ ...value, shopTitle })} />
-				<TextField label="Descripció Botiga" value={value.shopDescription} onChange={(shopDescription) => onChange({ ...value, shopDescription })} />
+				<TextField locale={locale} label="Títol Galeria" value={value.galleryTitle} onChange={(galleryTitle) => onChange({ ...value, galleryTitle })} />
+				<TextField locale={locale} label="Descripció Galeria" value={value.galleryDescription} onChange={(galleryDescription) => onChange({ ...value, galleryDescription })} />
+				<TextField locale={locale} label="Títol Botiga" value={value.shopTitle} onChange={(shopTitle) => onChange({ ...value, shopTitle })} />
+				<TextField locale={locale} label="Descripció Botiga" value={value.shopDescription} onChange={(shopDescription) => onChange({ ...value, shopDescription })} />
 			</div>
 			<div className="grid-3">
-				<TextField label="Etiqueta Exposicions" value={value.exhibitionsEyebrow} onChange={(exhibitionsEyebrow) => onChange({ ...value, exhibitionsEyebrow })} />
-				<TextField label="Títol Exposicions" value={value.exhibitionsTitle} onChange={(exhibitionsTitle) => onChange({ ...value, exhibitionsTitle })} />
-				<TextField label="Descripció Exposicions" value={value.exhibitionsDescription} onChange={(exhibitionsDescription) => onChange({ ...value, exhibitionsDescription })} />
+				<TextField locale={locale} label="Etiqueta Exposicions" value={value.exhibitionsEyebrow} onChange={(exhibitionsEyebrow) => onChange({ ...value, exhibitionsEyebrow })} />
+				<TextField locale={locale} label="Títol Exposicions" value={value.exhibitionsTitle} onChange={(exhibitionsTitle) => onChange({ ...value, exhibitionsTitle })} />
+				<TextField locale={locale} label="Descripció Exposicions" value={value.exhibitionsDescription} onChange={(exhibitionsDescription) => onChange({ ...value, exhibitionsDescription })} />
 			</div>
 		</div>
 	);
 }
 
-function AboutFields({ value, onChange }: { value: AboutContent; onChange: (next: AboutContent) => void }) {
+function AboutFields({ locale, value, onChange }: { locale: Locale; value: AboutContent; onChange: (next: AboutContent) => void }) {
 	return (
 		<div className="stack-md">
 			<div className="grid-2">
-				<TextField fieldKey="eyebrow" label="Etiqueta (eyebrow)" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
-				<TextField fieldKey="title" label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
+				<TextField locale={locale} fieldKey="eyebrow" label="Etiqueta (eyebrow)" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
+				<TextField locale={locale} fieldKey="title" label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
 			</div>
-			<TextField fieldKey="lead" label="Introducció (lead)" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
+			<TextField locale={locale} fieldKey="lead" label="Introducció (lead)" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
 			{(['s1', 's4', 's5'] as const).map((k) => (
 				<div key={k} className="grid-2">
-					<TextField label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
-					<TextField label={`${k.toUpperCase()} · Text`} multiline value={value[k].body} onChange={(b) => onChange({ ...value, [k]: { ...value[k], body: b } })} />
+					<TextField locale={locale} fieldKey={`${k}.title`} label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
+					<TextField locale={locale} fieldKey={`${k}.body`} label={`${k.toUpperCase()} · Text`} multiline value={value[k].body} onChange={(b) => onChange({ ...value, [k]: { ...value[k], body: b } })} />
 				</div>
 			))}
 			{(['s2', 's3'] as const).map((k) => (
 				<div key={k} className="admin-card stack-sm" style={{ background: 'var(--paper)' }}>
-					<TextField label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
-					<TextField label={`${k.toUpperCase()} · Text abans de l’enllaç`} value={value[k].body} onChange={(b) => onChange({ ...value, [k]: { ...value[k], body: b } })} />
+					<TextField locale={locale} fieldKey={`${k}.title`} label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
+					<TextField locale={locale} fieldKey={`${k}.body`} label={`${k.toUpperCase()} · Text abans de l’enllaç`} value={value[k].body} onChange={(b) => onChange({ ...value, [k]: { ...value[k], body: b } })} />
 					<div className="grid-2">
-						<TextField label="Etiqueta enllaç" value={value[k].link.label} onChange={(l) => onChange({ ...value, [k]: { ...value[k], link: { ...value[k].link, label: l } } })} />
+						<TextField locale={locale} label="Etiqueta enllaç" value={value[k].link.label} onChange={(l) => onChange({ ...value, [k]: { ...value[k], link: { ...value[k].link, label: l } } })} />
 						<TextField label="URL enllaç" type="url" value={value[k].link.url} onChange={(u) => onChange({ ...value, [k]: { ...value[k], link: { ...value[k].link, url: u } } })} />
 					</div>
-					<TextField label="Text després de l’enllaç" value={value[k].after} onChange={(a) => onChange({ ...value, [k]: { ...value[k], after: a } })} />
+					<TextField locale={locale} label="Text després de l’enllaç" value={value[k].after} onChange={(a) => onChange({ ...value, [k]: { ...value[k], after: a } })} />
 				</div>
 			))}
 		</div>
 	);
 }
 
-function LegalFields({ value, onChange }: { value: LegalContent; onChange: (next: LegalContent) => void }) {
+function LegalFields({ locale, value, onChange }: { locale: Locale; value: LegalContent; onChange: (next: LegalContent) => void }) {
 	return (
 		<div className="stack-md">
 			<div className="grid-3">
-				<TextField fieldKey="eyebrow" label="Etiqueta" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
-				<TextField fieldKey="title" label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
+				<TextField locale={locale} fieldKey="eyebrow" label="Etiqueta" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
+				<TextField locale={locale} fieldKey="title" label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
 				<TextField fieldKey="updated" label="Data d’actualització" value={value.updated} onChange={(updated) => onChange({ ...value, updated })} />
 			</div>
-			<TextField fieldKey="lead" label="Introducció" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
+			<TextField locale={locale} fieldKey="lead" label="Introducció" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
 			{(['s2', 's3', 's5', 's6'] as const).map((k) => (
 				<div key={k} className="stack-sm">
-					<TextField label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
-					<TextField label={`${k.toUpperCase()} · Text`} multiline value={value[k].body} onChange={(b) => onChange({ ...value, [k]: { ...value[k], body: b } })} />
+					<TextField locale={locale} fieldKey={`${k}.title`} label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
+					<TextField locale={locale} fieldKey={`${k}.body`} label={`${k.toUpperCase()} · Text`} multiline value={value[k].body} onChange={(b) => onChange({ ...value, [k]: { ...value[k], body: b } })} />
 				</div>
 			))}
 			<div className="stack-sm">
-				<TextField label="S4 · Títol" value={value.s4.title} onChange={(t) => onChange({ ...value, s4: { ...value.s4, title: t } })} />
-				<TextField label="S4 · Text" multiline value={value.s4.body} onChange={(b) => onChange({ ...value, s4: { ...value.s4, body: b } })} />
-				<TextField label="S4 · Enllaç política de cookies" value={value.s4.linkLabel} onChange={(l) => onChange({ ...value, s4: { ...value.s4, linkLabel: l } })} />
+				<TextField locale={locale} fieldKey="s4.title" label="S4 · Títol" value={value.s4.title} onChange={(t) => onChange({ ...value, s4: { ...value.s4, title: t } })} />
+				<TextField locale={locale} fieldKey="s4.body" label="S4 · Text" multiline value={value.s4.body} onChange={(b) => onChange({ ...value, s4: { ...value.s4, body: b } })} />
+				<TextField locale={locale} label="S4 · Enllaç política de cookies" value={value.s4.linkLabel} onChange={(l) => onChange({ ...value, s4: { ...value.s4, linkLabel: l } })} />
 			</div>
 		</div>
 	);
 }
 
-function CookiesFields({ value, onChange }: { value: CookiesContent; onChange: (next: CookiesContent) => void }) {
+function CookiesFields({ locale, value, onChange }: { locale: Locale; value: CookiesContent; onChange: (next: CookiesContent) => void }) {
 	return (
 		<div className="stack-md">
 			<div className="grid-3">
-				<TextField fieldKey="eyebrow" label="Etiqueta" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
-				<TextField fieldKey="title" label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
+				<TextField locale={locale} fieldKey="eyebrow" label="Etiqueta" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
+				<TextField locale={locale} fieldKey="title" label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
 				<TextField fieldKey="updated" label="Data d’actualització" value={value.updated} onChange={(updated) => onChange({ ...value, updated })} />
 			</div>
-			<TextField fieldKey="lead" label="Introducció" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
+			<TextField locale={locale} fieldKey="lead" label="Introducció" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
 			{(['s1', 's2', 's3', 's4', 's5'] as const).map((k) => (
 				<div key={k} className="stack-sm">
-					<TextField label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
-					<TextField label={`${k.toUpperCase()} · Text`} multiline value={value[k].body} onChange={(b) => onChange({ ...value, [k]: { ...value[k], body: b } })} />
+					<TextField locale={locale} fieldKey={`${k}.title`} label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
+					<TextField locale={locale} fieldKey={`${k}.body`} label={`${k.toUpperCase()} · Text`} multiline value={value[k].body} onChange={(b) => onChange({ ...value, [k]: { ...value[k], body: b } })} />
 				</div>
 			))}
 		</div>

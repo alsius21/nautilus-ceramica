@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { ContentImage, LocalizedText } from '@/lib/content';
 import { previewImageSrc, uploadMedia } from './api';
 import { processImageVariants, type ProcessedMediaVariants } from './media-processor';
+import { SpellcheckField } from './SpellcheckField';
 
 export type EditablePhoto = {
 	uid: string;
@@ -254,42 +255,33 @@ export function ImageManager({
 								)}
 							</div>
 							<div className="grid-3">
-								<label className="field">
-									<span className="field-label">Alt (CA)</span>
-									<input
-										type="text"
-										data-field-key={`images.${index}.alt.ca`}
-										value={photo.alt.ca}
-										onChange={(e) => {
-											const val = e.target.value;
-											onChange((curr) => curr.map((p) => (p.uid === photo.uid ? { ...p, alt: { ...p.alt, ca: val } } : p)));
-										}}
-									/>
-								</label>
-								<label className="field">
-									<span className="field-label">Alt (ES)</span>
-									<input
-										type="text"
-										data-field-key={`images.${index}.alt.es`}
-										value={photo.alt.es}
-										onChange={(e) => {
-											const val = e.target.value;
-											onChange((curr) => curr.map((p) => (p.uid === photo.uid ? { ...p, alt: { ...p.alt, es: val } } : p)));
-										}}
-									/>
-								</label>
-								<label className="field">
-									<span className="field-label">Alt (EN)</span>
-									<input
-										type="text"
-										data-field-key={`images.${index}.alt.en`}
-										value={photo.alt.en}
-										onChange={(e) => {
-											const val = e.target.value;
-											onChange((curr) => curr.map((p) => (p.uid === photo.uid ? { ...p, alt: { ...p.alt, en: val } } : p)));
-										}}
-									/>
-								</label>
+								<SpellcheckField
+									label="Alt (CA)"
+									locale="ca"
+									fieldKey={`images.${index}.alt.ca`}
+									value={photo.alt.ca}
+									onChange={(val) =>
+										onChange((curr) => curr.map((p) => (p.uid === photo.uid ? { ...p, alt: { ...p.alt, ca: val } } : p)))
+									}
+								/>
+								<SpellcheckField
+									label="Alt (ES)"
+									locale="es"
+									fieldKey={`images.${index}.alt.es`}
+									value={photo.alt.es}
+									onChange={(val) =>
+										onChange((curr) => curr.map((p) => (p.uid === photo.uid ? { ...p, alt: { ...p.alt, es: val } } : p)))
+									}
+								/>
+								<SpellcheckField
+									label="Alt (EN)"
+									locale="en"
+									fieldKey={`images.${index}.alt.en`}
+									value={photo.alt.en}
+									onChange={(val) =>
+										onChange((curr) => curr.map((p) => (p.uid === photo.uid ? { ...p, alt: { ...p.alt, en: val } } : p)))
+									}
+								/>
 							</div>
 							<div>
 								<button type="button" className="btn btn-quiet" onClick={() => openCrop(photo)}>

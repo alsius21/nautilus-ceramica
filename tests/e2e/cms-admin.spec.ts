@@ -398,3 +398,52 @@ test('SEO analyzer audits real SSR JSON-LD and cross-locale parity while preserv
 	await expect(page.getByLabel('Meta descripció SEO (CA)')).toHaveValue('Copa Celadon de gres fet a mà per Nautilus Ceràmica.');
 	await expect(page.getByLabel('Meta descripció SEO (ES)')).toHaveValue('Copa Celadón artesanal de gres hecha a mano.');
 });
+
+test('trilingual spellcheck enforces field lang attributes, catches Catalan/Spanish/English errors with one-click fixes, and persists D1 studio dictionary', async ({ page }) => {
+	await page.goto(servers.adminOrigin);
+	await page.getByLabel('Correu').fill('zara@nautilusceramica.com');
+	await page.getByLabel('Contrasenya').fill('nautilus-test-pass-2026');
+	await page.getByRole('button', { name: 'Entrar al taller' }).click();
+	await expect(page.getByRole('heading', { name: 'Obra i Botiga' })).toBeVisible();
+
+	await page.getByRole('button', { name: '+ Nova peça' }).click();
+
+	// Verify explicit lang and spellcheck hygiene
+	await expect(page.getByLabel('Descripció (CA)')).toHaveAttribute('lang', 'ca');
+	await expect(page.getByLabel('Descripció (ES)')).toHaveAttribute('lang', 'es');
+	await expect(page.getByLabel('Descripció (EN)')).toHaveAttribute('lang', 'en');
+	await expect(page.getByLabel('Slug URL (CA)')).toHaveAttribute('spellcheck', 'false');
+
+	// Type Catalan text with real errors + ceramic terms (Hoji, celadon, Argillà)
+	const descField = page.getByLabel('Descripció (CA)');
+	await descField.fill('Una ceramica de tamany petit per a la col·leccio de Hoji i celadon.');
+
+	const spellStrip = page.locator('[data-field-key="description.ca"] .spell-strip');
+	await expect(spellStrip).toBeVisible();
+	await expect(spellStrip).toContainText('ceramica');
+	await expect(spellStrip).toContainText('tamany');
+	await expect(spellStrip).toContainText('col·leccio');
+	await expect(spellStrip).not.toContainText('Hoji');
+	await expect(spellStrip).not.toContainText('celadon');
+
+	// One-click replacement chips fix the text cleanly without corrupting surrounding copy
+	await spellStrip.getByRole('button', { name: 'ceràmica', exact: true }).click();
+	await spellStrip.getByRole('button', { name: 'mida', exact: true }).click();
+	await spellStrip.getByRole('button', { name: 'col·lecció', exact: true }).click();
+	await expect(descField).toHaveValue('Una ceràmica de mida petit per a la col·lecció de Hoji i celadon.');
+	await expect(spellStrip).toHaveCount(0);
+
+	// Persist custom term to D1 studio dictionary and verify across full page reload
+	await page.getByRole('tab', { name: 'Textos i Estudi' }).click();
+	await page.getByRole('button', { name: 'Estudi i botiga' }).click();
+	const dictCard = page.getByRole('region', { name: 'Diccionari del taller' });
+	await expect(dictCard).toContainText('Hoji');
+	await dictCard.getByPlaceholder('Nou terme (p. ex. RakuNou)').fill('EsmaltNautilus');
+	await dictCard.getByRole('button', { name: 'Afegir terme' }).click();
+	await expect(dictCard).toContainText('EsmaltNautilus');
+
+	await page.reload();
+	await page.getByRole('tab', { name: 'Textos i Estudi' }).click();
+	await page.getByRole('button', { name: 'Estudi i botiga' }).click();
+	await expect(page.getByRole('region', { name: 'Diccionari del taller' })).toContainText('EsmaltNautilus');
+});

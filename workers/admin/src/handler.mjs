@@ -1,7 +1,10 @@
 import {
+	addDictionaryTerm,
+	deleteDictionaryTerm,
 	deleteRedirect,
 	getExhibitionAdmin,
 	getWorkAdmin,
+	listDictionaryTerms,
 	listEditorialPagesAdmin,
 	listExhibitionsAdmin,
 	listRedirects,
@@ -33,6 +36,7 @@ import {
 	verifyCsrfAndOrigin,
 } from './auth.mjs';
 import { handleAdminMediaGet, handleMediaCleanup, handleMediaUpload } from './media.mjs';
+import { handleSpellcheckRequest } from './spellcheck.mjs';
 
 function buildAdminCsp(env = {}) {
 	const publicOrigin = String(env.PUBLIC_SITE_ORIGIN ?? 'https://nautilusceramica.com').trim().replace(/\/+$/, '');
@@ -213,6 +217,25 @@ export async function handleAdminRequest(request, env = {}, deps = {}) {
 	const actor = auth.email || 'admin';
 
 	try {
+		// Spellcheck & studio dictionary
+		if (pathname === '/api/admin/spellcheck' && method === 'POST') {
+			const result = await handleSpellcheckRequest(request, env, deps, actor);
+			return finalize(json(result.body, result.status));
+		}
+		if (pathname === '/api/admin/dictionary' && method === 'GET') {
+			return finalize(json({ ok: true, terms: await listDictionaryTerms(env.DB) }));
+		}
+		if (pathname === '/api/admin/dictionary' && method === 'POST') {
+			const body = await readJson(request);
+			const entry = await addDictionaryTerm(env.DB, body, actor);
+			return finalize(json({ ok: true, entry }, 201));
+		}
+		let dictParams = matchPath(pathname, '/api/admin/dictionary/:term');
+		if (dictParams && method === 'DELETE') {
+			const deleted = await deleteDictionaryTerm(env.DB, dictParams.term);
+			return finalize(json({ ok: deleted }, deleted ? 200 : 404));
+		}
+
 		// Works
 		if (pathname === '/api/admin/works' && method === 'GET') {
 			const status = url.searchParams.get('status') || undefined;

@@ -13,6 +13,7 @@ import { slugifyClient } from './media-processor';
 import { RevisionHistory } from './RevisionList';
 import { analyzeExhibitionSeo, toAuditImages } from './seo-analyzer';
 import { SeoAuditPanel } from './SeoAuditPanel';
+import { SpellcheckField } from './SpellcheckField';
 
 function focusFieldByKey(fieldKey: string) {
 	const target = document.querySelector<HTMLElement>(`[data-field-key="${CSS.escape(fieldKey)}"]`);
@@ -335,33 +336,52 @@ function ExhibitionForm({
 				<div className="stack-lg">
 					<section className="admin-card stack-md">
 						<div className="grid-2">
-							<label className="field">
-								<span className="field-label">Títol (CA)</span>
-								<input data-field-key="title.ca" value={titleCa} onChange={(e) => setTitleCa(e.target.value)} onBlur={() => { if (!slug.trim() && titleCa.trim()) setSlug(slugifyClient(titleCa)); }} required />
-							</label>
-							<label className="field">
-								<span className="field-label">Lloc (CA)</span>
-								<input data-field-key="venue.ca" value={venueCa} onChange={(e) => setVenueCa(e.target.value)} required />
-							</label>
+							<SpellcheckField
+								label="Títol (CA)"
+								locale="ca"
+								fieldKey="title.ca"
+								value={titleCa}
+								onChange={setTitleCa}
+								onBlur={() => { if (!slug.trim() && titleCa.trim()) setSlug(slugifyClient(titleCa)); }}
+								required
+							/>
+							<SpellcheckField
+								label="Lloc (CA)"
+								locale="ca"
+								fieldKey="venue.ca"
+								value={venueCa}
+								onChange={setVenueCa}
+								required
+							/>
 						</div>
 						<div className="grid-2">
 							<label className="field">
 								<span className="field-label">Slug URL</span>
-								<input data-field-key="slug.ca" value={slug} onChange={(e) => setSlug(e.target.value)} disabled={isEdit} required />
+								<input spellCheck={false} data-field-key="slug.ca" value={slug} onChange={(e) => setSlug(e.target.value)} disabled={isEdit} required />
 							</label>
 							<label className="field">
 								<span className="field-label">Web externa (opcional)</span>
-								<input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
+								<input spellCheck={false} type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
 							</label>
 						</div>
-						<label className="field">
-							<span className="field-label">Descripció (CA)</span>
-							<textarea data-field-key="description.ca" rows={4} value={descCa} onChange={(e) => setDescCa(e.target.value)} required />
-						</label>
-						<label className="field">
-							<span className="field-label">Meta descripció SEO (CA)</span>
-							<input data-field-key="meta.ca" value={metaCa} onChange={(e) => setMetaCa(e.target.value)} placeholder="Opcional · Si es deixa buit, es resumeix de la descripció" />
-						</label>
+						<SpellcheckField
+							label="Descripció (CA)"
+							locale="ca"
+							multiline
+							rows={4}
+							fieldKey="description.ca"
+							value={descCa}
+							onChange={setDescCa}
+							required
+						/>
+						<SpellcheckField
+							label="Meta descripció SEO (CA)"
+							locale="ca"
+							fieldKey="meta.ca"
+							value={metaCa}
+							onChange={setMetaCa}
+							placeholder="Opcional · Si es deixa buit, es resumeix de la descripció"
+						/>
 					</section>
 
 					<section className="admin-card stack-md" data-field-key="photos">
@@ -372,16 +392,16 @@ function ExhibitionForm({
 					<section className="admin-card stack-md">
 						<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>Traduccions (ES / EN)</h2>
 						<div className="grid-2">
-							<label className="field"><span className="field-label">Títol (ES)</span><input data-field-key="title.es" value={titleEs} onChange={(e) => setTitleEs(e.target.value)} /></label>
-							<label className="field"><span className="field-label">Títol (EN)</span><input data-field-key="title.en" value={titleEn} onChange={(e) => setTitleEn(e.target.value)} /></label>
-							<label className="field"><span className="field-label">Lloc (ES)</span><input value={venueEs} onChange={(e) => setVenueEs(e.target.value)} /></label>
-							<label className="field"><span className="field-label">Lloc (EN)</span><input value={venueEn} onChange={(e) => setVenueEn(e.target.value)} /></label>
+							<SpellcheckField label="Títol (ES)" locale="es" fieldKey="title.es" value={titleEs} onChange={setTitleEs} />
+							<SpellcheckField label="Títol (EN)" locale="en" fieldKey="title.en" value={titleEn} onChange={setTitleEn} />
+							<SpellcheckField label="Lloc (ES)" locale="es" value={venueEs} onChange={setVenueEs} />
+							<SpellcheckField label="Lloc (EN)" locale="en" value={venueEn} onChange={setVenueEn} />
 						</div>
-						<label className="field"><span className="field-label">Descripció (ES)</span><textarea data-field-key="description.es" rows={3} value={descEs} onChange={(e) => setDescEs(e.target.value)} /></label>
-						<label className="field"><span className="field-label">Descripció (EN)</span><textarea data-field-key="description.en" rows={3} value={descEn} onChange={(e) => setDescEn(e.target.value)} /></label>
+						<SpellcheckField label="Descripció (ES)" locale="es" multiline rows={3} fieldKey="description.es" value={descEs} onChange={setDescEs} />
+						<SpellcheckField label="Descripció (EN)" locale="en" multiline rows={3} fieldKey="description.en" value={descEn} onChange={setDescEn} />
 						<div className="grid-2">
-							<label className="field"><span className="field-label">Meta descripció SEO (ES)</span><input data-field-key="meta.es" value={metaEs} onChange={(e) => setMetaEs(e.target.value)} placeholder="Opcional" /></label>
-							<label className="field"><span className="field-label">Meta descripció SEO (EN)</span><input data-field-key="meta.en" value={metaEn} onChange={(e) => setMetaEn(e.target.value)} placeholder="Opcional" /></label>
+							<SpellcheckField label="Meta descripció SEO (ES)" locale="es" fieldKey="meta.es" value={metaEs} onChange={setMetaEs} placeholder="Opcional" />
+							<SpellcheckField label="Meta descripció SEO (EN)" locale="en" fieldKey="meta.en" value={metaEn} onChange={setMetaEn} placeholder="Opcional" />
 						</div>
 					</section>
 				</div>

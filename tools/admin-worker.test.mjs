@@ -534,6 +534,257 @@ test('multi-variant media upload validates variant magic bytes and orphan cleanu
 	}
 });
 
+test('spellcheck proxy enforces auth/CSRF, detects ca/es/en errors, falls back gracefully on upstream errors, and respects D1 studio dictionary', async () => {
+	const db = await createMigratedTestDb(root);
+	try {
+		const passwordHash = await hashAdminPassword('ceramica-segura-2026');
+		const env = {
+			DB: db,
+			ASSETS: makeFakeAssets(),
+			ADMIN_EMAIL: 'zara@nautilusceramica.com',
+			ADMIN_PASSWORD_HASH: passwordHash,
+			ALLOWED_ADMIN_ORIGINS: 'https://admin.nautilusceramica.com',
+			IP_HASH_SALT: 'admin-salt',
+		};
+
+		// 1. Unauthenticated requests fail closed (401)
+		assert.equal(
+			(await handleAdminRequest(new Request('https://admin.nautilusceramica.com/api/admin/dictionary'), env)).status,
+			401,
+		);
+		assert.equal(
+			(
+				await handleAdminRequest(
+					new Request('https://admin.nautilusceramica.com/api/admin/spellcheck', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ text: 'tamany', locale: 'ca' }),
+					}),
+					env,
+				)
+			).status,
+			401,
+		);
+
+		const loginRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/auth/login', {
+				method: 'POST',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					'CF-Connecting-IP': '198.51.100.91',
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({ email: 'zara@nautilusceramica.com', password: 'ceramica-segura-2026' }),
+			}),
+			env,
+		);
+		const cookiePair = (loginRes.headers.get('Set-Cookie') || '').split(';')[0];
+		const { csrfToken } = await loginRes.json();
+
+		// 2. CSRF missing -> 403
+		assert.equal(
+			(
+				await handleAdminRequest(
+					new Request('https://admin.nautilusceramica.com/api/admin/spellcheck', {
+						method: 'POST',
+						headers: {
+							Origin: 'https://admin.nautilusceramica.com',
+							Cookie: cookiePair,
+							'Content-Type': 'application/json',
+						},
+						body: JSON.stringify({ text: 'tamany', locale: 'ca' }),
+					}),
+					env,
+				)
+			).status,
+			403,
+		);
+
+		// 3. Upstream LanguageTool response merges with local rules and filters seeded dictionary (Hoji, Argillà, d’Argillà, celadon)
+		const upstreamMockDeps = {
+			fetch: async () =>
+				Response.json({
+					matches: [
+						{
+							offset: 48,
+							length: 9,
+							shortMessage: 'Desconegut',
+							message: 'Paraula desconeguda',
+							replacements: [],
+							rule: { id: 'HUNSPELL_CA', issueType: 'misspelling' },
+						},
+						{
+							offset: 59,
+							length: 6,
+							shortMessage: 'Desconegut',
+							message: 'Paraula desconeguda',
+							replacements: [],
+							rule: { id: 'HUNSPELL_CA', issueType: 'misspelling' },
+						},
+					],
+				}),
+		};
+		const textCa = 'Una ceramica de tamany mitjà per a la col·leccio d’Argillà, Hoji i celadon.';
+		// Note positions: "d’Argillà" starts at 49 length 9 -> let's test exact token slicing cleanly
+		const exactTextCa = 'Una ceramica de tamany mitjà per la col·leccio d’Argillà i Hoji i celadon.';
+		const argIdx = exactTextCa.indexOf('d’Argillà');
+		const hojiIdx = exactTextCa.indexOf('Hoji');
+		const mockDeps = {
+			fetch: async () =>
+				Response.json({
+					matches: [
+						{
+							offset: argIdx,
+							length: 'd’Argillà'.length,
+							shortMessage: 'Nom propi',
+							replacements: [],
+							rule: { id: 'MORFOLOGIK_RULE_CA_ES' },
+						},
+						{
+							offset: hojiIdx,
+							length: 'Hoji'.length,
+							shortMessage: 'Nom propi',
+							replacements: [],
+							rule: { id: 'MORFOLOGIK_RULE_CA_ES' },
+						},
+					],
+				}),
+		};
+
+		const caRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/spellcheck', {
+				method: 'POST',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					Cookie: cookiePair,
+					'X-CSRF-Token': csrfToken,
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({ text: exactTextCa, locale: 'ca' }),
+			}),
+			env,
+			mockDeps,
+		);
+		assert.equal(caRes.status, 200);
+		const caBody = await caRes.json();
+		assert.equal(caBody.engine, 'softcatala');
+		const tokens = caBody.matches.map((m) => m.token);
+		assert.deepEqual(tokens, ['ceramica', 'tamany', 'col·leccio']);
+		assert.equal(caBody.matches[1].replacements[0], 'mida');
+		assert.equal(caBody.matches[2].replacements[0], 'col·lecció');
+
+		// 4. Upstream network failure falls back gracefully to local-fallback without 500
+		const failingDeps = {
+			fetch: async () => {
+				throw new Error('Upstream timeout');
+			},
+		};
+		const esRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/spellcheck', {
+				method: 'POST',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					Cookie: cookiePair,
+					'X-CSRF-Token': csrfToken,
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({ text: 'Un jarron de ceramica hecho a mano.', locale: 'es' }),
+			}),
+			env,
+			failingDeps,
+		);
+		assert.equal(esRes.status, 200);
+		const esBody = await esRes.json();
+		assert.equal(esBody.engine, 'local-fallback');
+		assert.deepEqual(
+			esBody.matches.map((m) => m.token),
+			['jarron', 'ceramica'],
+		);
+
+		const enRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/spellcheck', {
+				method: 'POST',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					Cookie: cookiePair,
+					'X-CSRF-Token': csrfToken,
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({ text: 'Handamde cermaic bowl for exibition.', locale: 'en' }),
+			}),
+			env,
+			failingDeps,
+		);
+		const enBody = await enRes.json();
+		assert.deepEqual(
+			enBody.matches.map((m) => m.token),
+			['Handamde', 'cermaic', 'exibition'],
+		);
+		assert.equal(enBody.matches[0].replacements[0], 'Handmade');
+
+		// 5. Add custom studio dictionary term -> suppresses upstream match -> delete removes it
+		const addRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/dictionary', {
+				method: 'POST',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					Cookie: cookiePair,
+					'X-CSRF-Token': csrfToken,
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({ term: 'RakuNou', locale: 'all', notes: 'Prova taller' }),
+			}),
+			env,
+		);
+		assert.equal(addRes.status, 201);
+
+		const dictRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/dictionary', { headers: { Cookie: cookiePair } }),
+			env,
+		);
+		const dictBody = await dictRes.json();
+		assert.equal(dictBody.terms.some((t) => t.term === 'RakuNou'), true);
+
+		const customCheckRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/spellcheck', {
+				method: 'POST',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					Cookie: cookiePair,
+					'X-CSRF-Token': csrfToken,
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({ text: 'Peça RakuNou de taller.', locale: 'ca' }),
+			}),
+			env,
+			{
+				fetch: async () =>
+					Response.json({
+						matches: [{ offset: 5, length: 7, shortMessage: 'Desconegut', replacements: [], rule: { id: 'R' } }],
+					}),
+			},
+		);
+		assert.deepEqual((await customCheckRes.json()).matches, []);
+
+		const delRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/dictionary/RakuNou', {
+				method: 'DELETE',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					Cookie: cookiePair,
+					'X-CSRF-Token': csrfToken,
+				},
+			}),
+			env,
+		);
+		assert.equal(delRes.status, 200);
+		void textCa;
+		void upstreamMockDeps;
+	} finally {
+		db.close();
+	}
+});
+
 test('Cloudflare Access RS256 JWT verification accepts valid token and rejects expired, wrong aud, bad signature or unauthorized email', async () => {
 	resetAuthCaches();
 	const db = await createMigratedTestDb(root);

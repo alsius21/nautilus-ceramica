@@ -3,6 +3,7 @@ import { getSession, listInquiries, login, logout, type AdminSessionState } from
 import { ExhibitionsPanel } from './ExhibitionsPanel';
 import { InquiriesPanel } from './InquiriesPanel';
 import { PagesPanel } from './PagesPanel';
+import { DictionaryProvider } from './SpellcheckField';
 import { WorksPanel } from './WorksPanel';
 
 type TabKey = 'works' | 'exhibitions' | 'pages' | 'inquiries';
@@ -159,10 +160,12 @@ export function AdminApp() {
 			</header>
 
 			<main className="admin-main">
-				{tab === 'works' && <WorksPanel />}
-				{tab === 'exhibitions' && <ExhibitionsPanel />}
-				{tab === 'pages' && <PagesPanel />}
-				{tab === 'inquiries' && <InquiriesPanel onChanged={setFailedEmails} />}
+				<DictionaryProvider>
+					{tab === 'works' && <WorksPanel />}
+					{tab === 'exhibitions' && <ExhibitionsPanel />}
+					{tab === 'pages' && <PagesPanel />}
+					{tab === 'inquiries' && <InquiriesPanel onChanged={setFailedEmails} />}
+				</DictionaryProvider>
 			</main>
 		</div>
 	);

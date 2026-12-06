@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 /**
@@ -78,9 +78,11 @@ export function createSqliteD1(filePath = ':memory:') {
 
 export async function createMigratedTestDb(rootDir = path.resolve(import.meta.dirname, '..')) {
 	const db = createSqliteD1(':memory:');
-	const initSql = await readFile(path.join(rootDir, 'migrations', '0001_cms_init.sql'), 'utf8');
-	const seedSql = await readFile(path.join(rootDir, 'migrations', '0002_seed_content.sql'), 'utf8');
-	await db.exec(initSql);
-	await db.exec(seedSql);
+	const migrationsDir = path.join(rootDir, 'migrations');
+	const files = (await readdir(migrationsDir)).filter((name) => name.endsWith('.sql')).sort();
+	for (const file of files) {
+		const sql = await readFile(path.join(migrationsDir, file), 'utf8');
+		await db.exec(sql);
+	}
 	return db;
 }

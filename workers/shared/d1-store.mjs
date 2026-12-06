@@ -635,3 +635,45 @@ export async function collectReferencedR2Keys(db) {
 	}
 	return keys;
 }
+
+const DICTIONARY_LOCALES = ['all', 'ca', 'es', 'en'];
+
+export async function listDictionaryTerms(db) {
+	const res = await db
+		.prepare('SELECT term, locale, notes, created_by, created_at FROM studio_dictionary ORDER BY term COLLATE NOCASE ASC')
+		.all();
+	return (res.results ?? []).map((row) => ({
+		term: row.term,
+		locale: row.locale,
+		notes: row.notes ?? '',
+		createdBy: row.created_by ?? 'admin',
+		createdAt: row.created_at,
+	}));
+}
+
+export async function addDictionaryTerm(db, payload = {}, actor = 'admin') {
+	const term = typeof payload.term === 'string' ? payload.term.trim() : '';
+	if (!term || term.length > 64 || /[\r\n\t]/.test(term)) {
+		failValidation('El terme del diccionari ha de tenir entre 1 i 64 caràcters en una sola línia.');
+	}
+	const locale = DICTIONARY_LOCALES.includes(payload.locale) ? payload.locale : 'all';
+	const notes = typeof payload.notes === 'string' ? payload.notes.trim().slice(0, 160) : '';
+	const now = new Date().toISOString();
+
+	await db
+		.prepare(
+			'INSERT INTO studio_dictionary (term, locale, notes, created_by, created_at) VALUES (?, ?, ?, ?, ?) ' +
+				'ON CONFLICT(term) DO UPDATE SET locale = excluded.locale, notes = excluded.notes, created_by = excluded.created_by, created_at = excluded.created_at',
+		)
+		.bind(term, locale, notes, actor, now)
+		.run();
+
+	return { term, locale, notes, createdBy: actor, createdAt: now };
+}
+
+export async function deleteDictionaryTerm(db, term) {
+	const clean = typeof term === 'string' ? term.trim() : '';
+	if (!clean) return false;
+	const result = await db.prepare('DELETE FROM studio_dictionary WHERE term = ?').bind(clean).run();
+	return (result.meta?.changes ?? 0) > 0;
+}
