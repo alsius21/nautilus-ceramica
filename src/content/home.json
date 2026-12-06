@@ -1,0 +1,41 @@
+{
+  "ca": {
+    "eyebrow": "Artista ceramista",
+    "title": "Zara Castillo\nMartínez",
+    "description": "Peces modelades i esmaltades a mà.",
+    "exploreCta": "Explorar l’obra",
+    "galleryTitle": "Obra",
+    "galleryDescription": "Cada peça, del taller a l’exposició.",
+    "shopTitle": "Botiga",
+    "shopDescription": "Peces de ceràmica fetes a mà al taller Hoji.",
+    "exhibitionsEyebrow": "Exposicions",
+    "exhibitionsTitle": "A la llum pública",
+    "exhibitionsDescription": "L’obra quan surt del taller: exposicions, mostres i altres trobades públiques."
+  },
+  "es": {
+    "eyebrow": "Artista ceramista",
+    "title": "Zara Castillo\nMartínez",
+    "description": "Piezas modeladas y esmaltadas a mano.",
+    "exploreCta": "Explorar la obra",
+    "galleryTitle": "Obra",
+    "galleryDescription": "Cada pieza, del taller a la exposición.",
+    "shopTitle": "Piezas disponibles",
+    "shopDescription": "Piezas de cerámica hechas a mano en el taller Hoji.",
+    "exhibitionsEyebrow": "Exposiciones",
+    "exhibitionsTitle": "A la luz pública",
+    "exhibitionsDescription": "La obra cuando sale del taller: exposiciones, muestras y otros encuentros públicos."
+  },
+  "en": {
+    "eyebrow": "Ceramic artist",
+    "title": "Zara Castillo\nMartínez",
+    "description": "Hand-shaped and glazed pieces.",
+    "exploreCta": "Explore the work",
+    "galleryTitle": "Work",
+    "galleryDescription": "Every piece, from the workshop to the exhibition.",
+    "shopTitle": "Shop",
+    "shopDescription": "Ceramic pieces made by hand in the Hoji workshop.",
+    "exhibitionsEyebrow": "Exhibitions",
+    "exhibitionsTitle": "In the public light",
+    "exhibitionsDescription": "The work when it leaves the workshop: exhibitions, showings and other public moments."
+  }
+}

@@ -1,4 +1,11 @@
-import { getExhibition, getWork, type EditablePageKey, type Exhibition, type Work } from '@/lib/content';
+import {
+	defaultSnapshot,
+	getExhibition,
+	getWork,
+	type Exhibition,
+	type SiteSnapshot,
+	type Work,
+} from '@/lib/content';
 import { normalizeLocale, t, type Locale } from '@/i18n';
 import { siteUrl } from './site';
 
@@ -27,51 +34,31 @@ export type Route =
 	| { kind: 'about'; locale: Locale }
 	| { kind: 'legal'; locale: Locale }
 	| { kind: 'cookies'; locale: Locale }
-	| { kind: 'pieceEditor'; locale: Locale; work?: Work }
-	| { kind: 'pageEditor'; locale: Locale; page: EditablePageKey }
 	| { kind: 'notfound'; locale: Locale };
 
-export function resolveRoute(pathname: string): Route {
+export function resolveRoute(pathname: string, snapshot: SiteSnapshot = defaultSnapshot): Route {
 	const locale = localeFromPath(pathname);
 	const path = stripBase(pathname).replace(/^\/(es|en)(?=\/|$)/, '') || '/';
-	const [first, second, third, fourth] = path.split('/').filter(Boolean);
+	const [first, second, third] = path.split('/').filter(Boolean);
 	if (!first) return { kind: 'home', locale };
-	if (first === t(locale, 'editor.path')) {
-		if (second === t(locale, 'editor.pieces.path')) {
-			if (third === t(locale, 'editor.add.path')) return { kind: 'pieceEditor', locale };
-			if (third === t(locale, 'editor.edit.path') && fourth) {
-				const work = getWork(fourth);
-				return work ? { kind: 'pieceEditor', locale, work } : { kind: 'notfound', locale };
-			}
-		}
-		if (second === t(locale, 'editor.pages.path')) {
-			const pageRoutes: Array<[EditablePageKey, string]> = [
-				['about', t(locale, 'editor.page.about.path')],
-				['legal', t(locale, 'editor.page.legal.path')],
-				['cookies', t(locale, 'editor.page.cookies.path')],
-			];
-			const page = pageRoutes.find(([, segment]) => segment === third)?.[0];
-			if (page) return { kind: 'pageEditor', locale, page };
-		}
-	}
 	if (first === t(locale, 'gallery.path')) {
 		if (second) {
-			const work = getWork(second);
+			const work = getWork(second, snapshot);
 			return work ? { kind: 'work', locale, work } : { kind: 'notfound', locale };
 		}
 		return { kind: 'gallery', locale };
 	}
 	if (first === t(locale, 'exhibitions.path')) {
 		if (second) {
-			const exhibition = getExhibition(second);
+			const exhibition = getExhibition(second, snapshot);
 			return exhibition ? { kind: 'exhibition', locale, exhibition } : { kind: 'notfound', locale };
 		}
 		return { kind: 'exhibitions', locale };
 	}
 	if (first === t(locale, 'shop.path')) {
 		if (second === t(locale, 'shop.article.path') && third) {
-			const work = getWork(third);
-			return work ? { kind: 'shopWork', locale, work } : { kind: 'notfound', locale };
+			const work = getWork(third, snapshot);
+			return work && work.shop.available ? { kind: 'shopWork', locale, work } : { kind: 'notfound', locale };
 		}
 		return { kind: 'shop', locale };
 	}

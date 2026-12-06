@@ -17,6 +17,9 @@
     "images": [
       {
         "file": "exhibitions/exposicion_calabaza_en_llotja",
+        "width": 1440,
+        "height": 754,
+        "smallWidth": 760,
         "alt": {
           "ca": "Peça ceràmica de la collita de la Llotja al festival Argillà d’Argentona",
           "es": "Pieza cerámica de la collita de la Llotja en el festival Argillà de Argentona",

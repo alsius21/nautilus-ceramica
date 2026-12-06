@@ -1,37 +1,39 @@
+import { createContext, createElement, useContext, type ReactNode } from 'react';
 import type { Locale } from '@/i18n';
 import worksData from '@/content/works.json';
 import exhibitionsData from '@/content/exhibitions.json';
 import aboutData from '@/content/about.json';
 import legalData from '@/content/legal.json';
 import cookiesData from '@/content/cookies.json';
+import homeData from '@/content/home.json';
+import studioData from '@/content/studio.json';
 import { PIECE_CATEGORIES, PIECE_SIZES, type PieceCategory, type PieceSize } from '@/lib/shop-discovery';
 
 /**
  * Capa de contingut — l'únic punt d'accés a les dades editorials.
  *
- * Els components i les pàgines importen d'aquí, mai del provider directament.
- * Avui el provider és `local` (JSON versionats a `src/content/`, editables
- * sense tocar codi). Quan es triï Storyblok o Google Sheets, s'hi afegeix un
- * adaptador amb la mateixa signatura i els consumidors no canvien.
- *
- * Selecció via env (només build, no exposada al client):
- *   CONTENT_PROVIDER=local   # per defecte
+ * En build estàtic llegeix els JSON de `src/content/`; en producció amb D1/R2
+ * el Worker injecta un `SiteSnapshot` sencer al renderitzat SSR i al context React.
  */
 
 export type ShopStatus = 'available' | 'reserved' | 'sold' | 'made_to_order' | 'inquiry';
+export type ContentLifecycleStatus = 'draft' | 'published' | 'archived';
+export type FeaturedSlot = 'primary' | 'secondary';
 
 export type LocalizedText = Record<Locale, string>;
 
 export type ContentImage = {
-	/**
-	 * Ruta relativa sense extensió sota `public/images/` (l'extensió sempre és
-	 * `.webp`). Convenció:
-	 * - obres: `works/<work.id>/<nom>`;
-	 * - exposicions: `exhibitions/<nom>`;
-	 * - `instagram/` és àrea de tria i no es pot publicar.
-	 */
+	/** Ruta relativa sense extensió (per ex. `works/<id>/<nom>` o `exhibitions/<nom>`). */
 	file: string;
 	alt: LocalizedText;
+	width?: number;
+	height?: number;
+	smallWidth?: number;
+	source?: 'static' | 'r2';
+	r2Key?: string;
+	smallR2Key?: string;
+	ogR2Key?: string;
+	sha256?: string;
 };
 
 export type ShopInfo = {
@@ -50,16 +52,19 @@ export type WorkContent = {
 	description: LocalizedText;
 	meta: LocalizedText;
 	made: 'hoji' | 'llotja';
-	/** Category and size are optional so older catalogue entries remain valid. */
+	status?: ContentLifecycleStatus;
+	sortOrder?: number;
+	showInGallery?: boolean;
+	featuredSlot?: FeaturedSlot;
 	category?: PieceCategory;
 	size?: PieceSize;
 	/** Comma-separated discovery tags, translated per locale. */
 	tags?: LocalizedText;
 	/** Data de fabricació (AAAA-MM-DD), opcional. */
 	madeAt?: string;
-	/** Data d'alta al catàleg (ISO), opcional; l'omple l'editor. */
+	/** Data d'alta al catàleg (ISO), opcional. */
 	addedAt?: string;
-	/** Data de l'última edició (ISO), opcional; l'omple l'editor. */
+	/** Data de l'última edició (ISO), opcional. */
 	updatedAt?: string;
 	images: ContentImage[];
 	shop: ShopInfo;
@@ -68,6 +73,8 @@ export type WorkContent = {
 export type ExhibitionContent = {
 	slug: string;
 	url?: string;
+	status?: ContentLifecycleStatus;
+	sortOrder?: number;
 	venue: LocalizedText;
 	title: LocalizedText;
 	description: LocalizedText;
@@ -95,7 +102,6 @@ export type AboutContent = {
 	s5: AboutPlainSection;
 };
 
-/** Text editable des de l'editor de pàgines: cada apartat té títol i cos. */
 export type PageSection = { title: string; body: string };
 
 export type LegalContent = {
@@ -104,7 +110,6 @@ export type LegalContent = {
 	lead: string;
 	s2: PageSection;
 	s3: PageSection;
-	/** L'apartat de privadesa enllaça a la pàgina de cookies. */
 	s4: PageSection & { linkLabel: string };
 	s5: PageSection;
 	s6: PageSection;
@@ -123,8 +128,43 @@ export type CookiesContent = {
 	updated: string;
 };
 
+export type HomeContent = {
+	eyebrow: string;
+	title: string;
+	description: string;
+	exploreCta: string;
+	galleryTitle: string;
+	galleryDescription: string;
+	shopTitle: string;
+	shopDescription: string;
+	exhibitionsEyebrow: string;
+	exhibitionsTitle: string;
+	exhibitionsDescription: string;
+};
+
+export type StudioSettings = {
+	brandName: string;
+	contactEmail: string;
+	instagramUrl: string;
+	shopEnabled: boolean;
+	shopDisabledTitle: LocalizedText;
+	shopDisabledDescription: LocalizedText;
+};
+
+export type SiteSnapshot = {
+	version: number;
+	works: WorkContent[];
+	exhibitions: ExhibitionContent[];
+	about: Record<Locale, AboutContent>;
+	legal: Record<Locale, LegalContent>;
+	cookies: Record<Locale, CookiesContent>;
+	home: Record<Locale, HomeContent>;
+	studio: StudioSettings;
+};
+
 const LOCALES: Locale[] = ['ca', 'es', 'en'];
 const SHOP_STATUSES: ShopStatus[] = ['available', 'reserved', 'sold', 'made_to_order', 'inquiry'];
+const LIFECYCLE_STATUSES: ContentLifecycleStatus[] = ['draft', 'published', 'archived'];
 
 function fail(msg: string): never {
 	throw new Error(`[content] ${msg}`);
@@ -132,6 +172,10 @@ function fail(msg: string): never {
 
 function checkString(value: unknown, path: string): asserts value is string {
 	if (typeof value !== 'string') fail(`«${path}» ha de ser text`);
+}
+
+function checkNonEmptyString(value: unknown, path: string): asserts value is string {
+	if (typeof value !== 'string' || value.trim() === '') fail(`falta text a «${path}»`);
 }
 
 function checkText(value: unknown, path: string): asserts value is LocalizedText {
@@ -144,7 +188,9 @@ function checkText(value: unknown, path: string): asserts value is LocalizedText
 }
 
 function checkImage(image: unknown, path: string): asserts image is ContentImage {
-	const file = (image as ContentImage | null)?.file;
+	if (!image || typeof image !== 'object') fail(`falta «${path}»`);
+	const img = image as ContentImage;
+	const file = img.file;
 	if (typeof file !== 'string' || file.trim() === '') fail(`falta «${path}.file»`);
 	if (file.includes('..') || file.startsWith('/')) {
 		fail(`«${path}.file» no pot contenir «..» ni començar per «/» («${file}»)`);
@@ -155,7 +201,16 @@ function checkImage(image: unknown, path: string): asserts image is ContentImage
 	if (!file.startsWith('works/') && !file.startsWith('exhibitions/')) {
 		fail(`«${path}.file» ha de començar per «works/» o «exhibitions/» («${file}»)`);
 	}
-	checkText((image as ContentImage).alt, `${path}.alt`);
+	if (img.width !== undefined && (!Number.isInteger(img.width) || img.width <= 0)) {
+		fail(`«${path}.width» ha de ser un enter positiu`);
+	}
+	if (img.height !== undefined && (!Number.isInteger(img.height) || img.height <= 0)) {
+		fail(`«${path}.height» ha de ser un enter positiu`);
+	}
+	if (img.smallWidth !== undefined && (!Number.isInteger(img.smallWidth) || img.smallWidth <= 0)) {
+		fail(`«${path}.smallWidth» ha de ser un enter positiu`);
+	}
+	checkText(img.alt, `${path}.alt`);
 }
 
 function checkShop(shop: unknown, path: string): asserts shop is ShopInfo {
@@ -190,12 +245,25 @@ function loadWorks(raw: unknown): WorkContent[] {
 	if (!Array.isArray(raw)) fail('works.json ha de ser una llista');
 	const ids = new Set<string>();
 	const slugs = new Set<string>();
+	const featuredSlots = new Set<string>();
 	return raw.map((entry, index) => {
 		const work = entry as WorkContent;
 		const path = `works[${index}]${work?.id ? ` (${work.id})` : ''}`;
 		if (typeof work?.id !== 'string' || work.id.trim() === '') fail(`${path}: falta «id»`);
 		if (ids.has(work.id)) fail(`«id» duplicat: ${work.id}`);
 		ids.add(work.id);
+		if (work.status !== undefined && !LIFECYCLE_STATUSES.includes(work.status)) {
+			fail(`${path}.status invàlid`);
+		}
+		if (work.featuredSlot !== undefined) {
+			if (work.featuredSlot !== 'primary' && work.featuredSlot !== 'secondary') {
+				fail(`${path}.featuredSlot invàlid`);
+			}
+			if (featuredSlots.has(work.featuredSlot)) {
+				fail(`featuredSlot duplicat: ${work.featuredSlot}`);
+			}
+			featuredSlots.add(work.featuredSlot);
+		}
 		checkText(work.slugs, `${path}.slugs`);
 		for (const locale of LOCALES) {
 			const key = `${locale}:${work.slugs[locale]}`;
@@ -218,7 +286,7 @@ function loadWorks(raw: unknown): WorkContent[] {
 		}
 		work.images.forEach((image, i) => checkImage(image, `${path}.images[${i}]`));
 		checkShop(work.shop, `${path}.shop`);
-		return work;
+		return { status: 'published', sortOrder: index, showInGallery: work.showInGallery ?? true, ...work };
 	});
 }
 
@@ -233,6 +301,9 @@ function loadExhibitions(raw: unknown): ExhibitionContent[] {
 		}
 		if (slugs.has(exhibition.slug)) fail(`«slug» duplicat: ${exhibition.slug}`);
 		slugs.add(exhibition.slug);
+		if (exhibition.status !== undefined && !LIFECYCLE_STATUSES.includes(exhibition.status)) {
+			fail(`${path}.status invàlid`);
+		}
 		checkText(exhibition.venue, `${path}.venue`);
 		checkText(exhibition.title, `${path}.title`);
 		checkText(exhibition.description, `${path}.description`);
@@ -241,7 +312,7 @@ function loadExhibitions(raw: unknown): ExhibitionContent[] {
 			fail(`${path}: cal almenys una imatge`);
 		}
 		exhibition.images.forEach((image, i) => checkImage(image, `${path}.images[${i}]`));
-		return exhibition;
+		return { status: 'published', sortOrder: index, ...exhibition };
 	});
 }
 
@@ -295,84 +366,166 @@ function loadCookies(raw: unknown): Record<Locale, CookiesContent> {
 	return raw as Record<Locale, CookiesContent>;
 }
 
-function loadLocal() {
+function loadHome(raw: unknown): Record<Locale, HomeContent> {
+	for (const locale of LOCALES) {
+		const entry = (raw as Record<string, unknown> | null)?.[locale] as HomeContent | undefined;
+		if (!entry) fail(`home.json: falta l'entrada «${locale}»`);
+		for (const key of [
+			'eyebrow',
+			'title',
+			'description',
+			'exploreCta',
+			'galleryTitle',
+			'galleryDescription',
+			'shopTitle',
+			'shopDescription',
+			'exhibitionsEyebrow',
+			'exhibitionsTitle',
+			'exhibitionsDescription',
+		] as const) {
+			checkNonEmptyString(entry[key], `home.${locale}.${key}`);
+		}
+	}
+	return raw as Record<Locale, HomeContent>;
+}
+
+function loadStudio(raw: unknown): StudioSettings {
+	const studio = raw as StudioSettings | null;
+	if (!studio) fail('studio.json buit');
+	checkNonEmptyString(studio.brandName, 'studio.brandName');
+	checkNonEmptyString(studio.contactEmail, 'studio.contactEmail');
+	checkNonEmptyString(studio.instagramUrl, 'studio.instagramUrl');
+	if (typeof studio.shopEnabled !== 'boolean') fail('studio.shopEnabled ha de ser booleà');
+	checkText(studio.shopDisabledTitle, 'studio.shopDisabledTitle');
+	checkText(studio.shopDisabledDescription, 'studio.shopDisabledDescription');
+	return studio;
+}
+
+function loadLocal(): SiteSnapshot {
 	return {
-		works: loadWorks(worksData),
-		exhibitions: loadExhibitions(exhibitionsData),
+		version: 1,
+		works: loadWorks(worksData).filter((work) => work.status === 'published'),
+		exhibitions: loadExhibitions(exhibitionsData).filter((exhibition) => exhibition.status === 'published'),
 		about: loadAbout(aboutData),
 		legal: loadLegal(legalData),
 		cookies: loadCookies(cookiesData),
+		home: loadHome(homeData),
+		studio: loadStudio(studioData),
 	};
 }
 
-const provider = (import.meta.env?.CONTENT_PROVIDER ?? 'local').toLowerCase();
-if (provider !== 'local') {
-	fail(
-		`provider «${provider}» no configurat. Valors admesos avui: «local». ` +
-			`Per afegir Storyblok o Google Sheets, implementa l'adaptador a src/lib/content.ts ` +
-			`amb la mateixa signatura (works, exhibitions, about).`,
-	);
-}
+export const defaultSnapshot: SiteSnapshot = loadLocal();
 
-// La validació corre en carregar el mòdul: qualsevol dada malmesa
-// (idioma buit, slug duplicat, imatge sense alt) fa fallar el build amb
-// un missatge que diu exactament on és el problema.
-const store = loadLocal();
-
-export const works: WorkContent[] = store.works;
-export const exhibitions: ExhibitionContent[] = store.exhibitions;
+export const works: WorkContent[] = defaultSnapshot.works;
+export const exhibitions: ExhibitionContent[] = defaultSnapshot.exhibitions;
 
 export type Work = WorkContent;
 export type WorkId = Work['id'];
 export type Exhibition = ExhibitionContent;
 export type Legal = LegalContent;
 export type Cookies = CookiesContent;
-
-/** Claus de les pàgines editables des de l'editor de contingut. */
 export type EditablePageKey = 'about' | 'legal' | 'cookies';
 
-export function getAbout(locale: Locale): AboutContent {
-	return store.about[locale] ?? store.about.ca;
+const ContentContext = createContext<SiteSnapshot>(defaultSnapshot);
+
+export function ContentProvider({ snapshot, children }: { snapshot?: SiteSnapshot; children: ReactNode }) {
+	return createElement(ContentContext.Provider, { value: snapshot ?? defaultSnapshot }, children);
 }
 
-export function getLegal(locale: Locale): LegalContent {
-	return store.legal[locale] ?? store.legal.ca;
+export function useContent(): SiteSnapshot {
+	return useContext(ContentContext);
 }
 
-export function getCookies(locale: Locale): CookiesContent {
-	return store.cookies[locale] ?? store.cookies.ca;
+/** Reads SSR-injected runtime CMS data without using executable inline scripts. */
+export function readHydratedSnapshot(): SiteSnapshot {
+	if (typeof document === 'undefined') return defaultSnapshot;
+	const el = document.getElementById('nautilus-cms-data');
+	if (!el?.textContent) return defaultSnapshot;
+	try {
+		const parsed = JSON.parse(el.textContent) as Partial<SiteSnapshot> | null;
+		if (!parsed || typeof parsed !== 'object') return defaultSnapshot;
+		return {
+			version: typeof parsed.version === 'number' ? parsed.version : defaultSnapshot.version,
+			works: Array.isArray(parsed.works) ? parsed.works : defaultSnapshot.works,
+			exhibitions: Array.isArray(parsed.exhibitions) ? parsed.exhibitions : defaultSnapshot.exhibitions,
+			about: parsed.about ?? defaultSnapshot.about,
+			legal: parsed.legal ?? defaultSnapshot.legal,
+			cookies: parsed.cookies ?? defaultSnapshot.cookies,
+			home: parsed.home ?? defaultSnapshot.home,
+			studio: parsed.studio ? { ...defaultSnapshot.studio, ...parsed.studio } : defaultSnapshot.studio,
+		};
+	} catch {
+		return defaultSnapshot;
+	}
+}
+
+export function getAbout(locale: Locale, snapshot: SiteSnapshot = defaultSnapshot): AboutContent {
+	return snapshot.about[locale] ?? snapshot.about.ca;
+}
+
+export function getLegal(locale: Locale, snapshot: SiteSnapshot = defaultSnapshot): LegalContent {
+	return snapshot.legal[locale] ?? snapshot.legal.ca;
+}
+
+export function getCookies(locale: Locale, snapshot: SiteSnapshot = defaultSnapshot): CookiesContent {
+	return snapshot.cookies[locale] ?? snapshot.cookies.ca;
+}
+
+export function getHome(locale: Locale, snapshot: SiteSnapshot = defaultSnapshot): HomeContent {
+	return snapshot.home[locale] ?? snapshot.home.ca;
+}
+
+export function getStudio(snapshot: SiteSnapshot = defaultSnapshot): StudioSettings {
+	return snapshot.studio;
 }
 
 export function getSlug(work: Work, locale: Locale): string {
 	return work.slugs[locale] ?? work.slugs.ca;
 }
 
-export function getWorkBySlug(slug: string, locale: Locale): Work | undefined {
-	return works.find((work) => getSlug(work, locale) === slug);
+export function getWorkBySlug(slug: string, locale: Locale, snapshot: SiteSnapshot = defaultSnapshot): Work | undefined {
+	return snapshot.works.find((work) => getSlug(work, locale) === slug);
 }
 
-export function getWorkById(id: string): Work | undefined {
-	return works.find((work) => work.id === id);
+export function getWorkById(id: string, snapshot: SiteSnapshot = defaultSnapshot): Work | undefined {
+	return snapshot.works.find((work) => work.id === id);
 }
 
-// Legacy helper — finds by any slug or id across locales (for redirects / backwards compat)
-export function getWork(slug: string): Work | undefined {
+/** Finds by any slug or id across locales (for redirects / backwards compat). */
+export function getWork(slug: string, snapshot: SiteSnapshot = defaultSnapshot): Work | undefined {
 	return (
-		works.find((work) => work.id === slug) ??
-		works.find((work) => (Object.values(work.slugs) as string[]).includes(slug))
+		snapshot.works.find((work) => work.id === slug) ??
+		snapshot.works.find((work) => (Object.values(work.slugs) as string[]).includes(slug))
 	);
 }
 
-export function getExhibition(slug: string): Exhibition | undefined {
-	return exhibitions.find((exhibition) => exhibition.slug === slug);
+export function getExhibition(slug: string, snapshot: SiteSnapshot = defaultSnapshot): Exhibition | undefined {
+	return snapshot.exhibitions.find((exhibition) => exhibition.slug === slug);
 }
 
-/** Relative 1200x630 JPEG og-image path (without base) generated at build time for a work. */
+export function imageUrl(image: ContentImage, base = ''): string {
+	const prefix = base.replace(/\/$/, '');
+	if (image.source === 'r2' && image.r2Key) return `${prefix}/media/${image.r2Key}`;
+	return `${prefix}/images/${image.file}.webp`;
+}
+
+export function imageSmallUrl(image: ContentImage, base = ''): string | undefined {
+	if (!image.smallWidth) return undefined;
+	const prefix = base.replace(/\/$/, '');
+	if (image.source === 'r2' && image.smallR2Key) return `${prefix}/media/${image.smallR2Key}`;
+	return `${prefix}/images/${image.file}-${image.smallWidth}.webp`;
+}
+
+/** Relative Open Graph image path (without base) for a work. */
 export function workOgImage(work: Work): string {
+	const cover = work.images[0];
+	if (cover?.source === 'r2' && cover.ogR2Key) return `media/${cover.ogR2Key}`;
 	return `og/works/${work.id}.jpg`;
 }
 
-/** Relative 1200x630 JPEG og-image path (without base) generated at build time for an exhibition. */
+/** Relative Open Graph image path (without base) for an exhibition. */
 export function exhibitionOgImage(exhibition: Exhibition): string {
+	const cover = exhibition.images[0];
+	if (cover?.source === 'r2' && cover.ogR2Key) return `media/${cover.ogR2Key}`;
 	return `og/exhibitions/${exhibition.slug}.jpg`;
 }

@@ -15,9 +15,13 @@
     },
     "made": "hoji",
     "category": "plate",
+    "featuredSlot": "primary",
     "images": [
       {
         "file": "works/plat-de-taller/plato_en_taller_de_hoji",
+        "width": 1440,
+        "height": 1440,
+        "smallWidth": 640,
         "alt": {
           "ca": "Plat de ceràmica treballat a mà al taller Hoji",
           "es": "Plato de cerámica trabajado a mano en el taller Hoji",
@@ -43,9 +47,13 @@
     },
     "made": "llotja",
     "category": "sculpture",
+    "showInGallery": false,
     "images": [
       {
         "file": "exhibitions/exposicion_calabaza_en_llotja",
+        "width": 1440,
+        "height": 754,
+        "smallWidth": 760,
         "alt": {
           "ca": "Peça ceràmica Calabaza presentada al festival Argillà d’Argentona",
           "es": "Pieza cerámica Calabaza presentada en el festival Argillà de Argentona",
@@ -74,6 +82,9 @@
     "images": [
       {
         "file": "works/bol-de-taller/bol_en_taller_de_hoji",
+        "width": 1440,
+        "height": 1440,
+        "smallWidth": 680,
         "alt": {
           "ca": "Bol de ceràmica treballat a mà al taller Hoji",
           "es": "Cuenco de cerámica trabajado a mano en el taller Hoji",
@@ -99,9 +110,13 @@
     },
     "made": "llotja",
     "category": "sculpture",
+    "featuredSlot": "secondary",
     "images": [
       {
         "file": "works/peces-descacs/proyecto-dama_en_taller-de-hoji",
+        "width": 1440,
+        "height": 1440,
+        "smallWidth": 520,
         "alt": {
           "ca": "Dama del projecte d’escacs, al taller Hoji",
           "es": "Dama del proyecto de ajedrez, en el taller Hoji",
@@ -110,6 +125,8 @@
       },
       {
         "file": "works/peces-descacs/proyecto-alfil-negro_en_taller-de-hoji",
+        "width": 1440,
+        "height": 1440,
         "alt": {
           "ca": "Alfil negre del projecte d’escacs, a la Llotja",
           "es": "Alfil negro del proyecto de ajedrez, en la Llotja",
@@ -138,6 +155,9 @@
     "images": [
       {
         "file": "works/jarron/jarron-08-26_01",
+        "width": 1440,
+        "height": 1919,
+        "smallWidth": 680,
         "alt": {
           "ca": "Gerro de ceràmica tornat al taller Hoji",
           "es": "Jarrón de cerámica torneado en el taller Hoji",
@@ -146,6 +166,8 @@
       },
       {
         "file": "works/jarron/jarron-08-26_02",
+        "width": 1440,
+        "height": 1919,
         "alt": {
           "ca": "Gerro tornat al taller Hoji, vist des d’un altre angle",
           "es": "Jarrón torneado en el taller Hoji, visto desde otro ángulo",
@@ -154,6 +176,8 @@
       },
       {
         "file": "works/jarron/jarron-08-26_03",
+        "width": 1440,
+        "height": 1919,
         "alt": {
           "ca": "Detall del gerro de ceràmica tornat al taller Hoji",
           "es": "Detalle del jarrón de cerámica torneado en el taller Hoji",
@@ -182,6 +206,8 @@
     "images": [
       {
         "file": "works/aceitera/aceitera_taller-de-hoji",
+        "width": 1440,
+        "height": 1919,
         "alt": {
           "ca": "Setrillera de ceràmica al taller Hoji",
           "es": "Aceitera de cerámica en el taller Hoji",
@@ -190,6 +216,8 @@
       },
       {
         "file": "works/aceitera/aceitera_taller-de-hoji-02",
+        "width": 1440,
+        "height": 1919,
         "alt": {
           "ca": "Detall de la setrillera, boca i nansa",
           "es": "Detalle de la aceitera, boca y asa",
@@ -218,6 +246,9 @@
     "images": [
       {
         "file": "works/jarron-alt/jarron-alto_taller-de-hoji",
+        "width": 1440,
+        "height": 1919,
+        "smallWidth": 680,
         "alt": {
           "ca": "Gerro alt de ceràmica al taller Hoji",
           "es": "Jarrón alto de cerámica en el taller Hoji",
@@ -226,6 +257,8 @@
       },
       {
         "file": "works/jarron-alt/jarron-alto_taller-de-hoji-02",
+        "width": 1440,
+        "height": 1919,
         "alt": {
           "ca": "Detall del gerro alt",
           "es": "Detalle del jarrón alto",
@@ -254,6 +287,9 @@
     "images": [
       {
         "file": "works/jarron-pf/jarron-pf",
+        "width": 1440,
+        "height": 1920,
+        "smallWidth": 680,
         "alt": {
           "ca": "Gerro PF al taller Hoji",
           "es": "Jarrón PF en el taller Hoji",
@@ -284,6 +320,8 @@
     "images": [
       {
         "file": "works/exprimidor/exprimidor-01",
+        "width": 849,
+        "height": 1130,
         "alt": {
           "ca": "Exprimidor",
           "es": "Exprimidor",
@@ -314,6 +352,8 @@
     "images": [
       {
         "file": "works/setrillera-terrosa/setrillera-terrosa-01",
+        "width": 923,
+        "height": 2048,
         "alt": {
           "ca": "Setrillera terrosa",
           "es": "Aceitera otoñal",
@@ -322,6 +362,8 @@
       },
       {
         "file": "works/setrillera-terrosa/setrillera-terrosa-02",
+        "width": 923,
+        "height": 2048,
         "alt": {
           "ca": "Setrillera terrosa — detall 1",
           "es": "Aceitera otoñal — detall 1",
@@ -352,6 +394,9 @@
     "images": [
       {
         "file": "works/setrillera-ergonomica-blava/setrillera-ergonomica-blava-01",
+        "width": 923,
+        "height": 2048,
+        "smallWidth": 480,
         "alt": {
           "ca": "Setrillera ergonòmica blava",
           "es": "Aceitera azul ergonómica",
@@ -360,6 +405,8 @@
       },
       {
         "file": "works/setrillera-ergonomica-blava/setrillera-ergonomica-blava-02",
+        "width": 923,
+        "height": 2048,
         "alt": {
           "ca": "Setrillera ergonòmica blava — detall 1",
           "es": "Aceitera azul ergonómica — detall 1",
@@ -368,6 +415,8 @@
       },
       {
         "file": "works/setrillera-ergonomica-blava/setrillera-ergonomica-blava-03",
+        "width": 923,
+        "height": 2048,
         "alt": {
           "ca": "Setrillera ergonòmica blava — detall 2",
           "es": "Aceitera azul ergonómica — detall 2",
@@ -376,6 +425,9 @@
       },
       {
         "file": "works/setrillera-ergonomica-blava/setrillera-ergonomica-blava-04",
+        "width": 923,
+        "height": 2048,
+        "smallWidth": 480,
         "alt": {
           "ca": "Vista lateral de la setrillera ergonòmica blava",
           "es": "Vista lateral de la aceitera azul ergonómica",

@@ -8,10 +8,12 @@ function readEnv(key: string): string {
 
 /**
  * Feature flag for shop (botiga).
- * Set `PUBLIC_SHOP_ENABLED=true` in env to enable commerce UI (prices, add-to-cart, request form).
- * When disabled: prices hidden, buttons/form not rendered, shop pages show fallback.
+ * `PUBLIC_SHOP_ENABLED=false` forcibly disables commerce UI at build time;
+ * otherwise runtime `studio.shopEnabled` controls visibility.
  */
-export const SHOP_ENABLED = readEnv('PUBLIC_SHOP_ENABLED').toLowerCase() === 'true';
+const rawShopFlag = readEnv('PUBLIC_SHOP_ENABLED').toLowerCase();
+export const SHOP_DISABLED_BY_ENV = rawShopFlag === 'false';
+export const SHOP_ENABLED = !SHOP_DISABLED_BY_ENV;
 
 /**
  * HTTP POST endpoint that receives piece inquiry submissions (same-origin `/api/inquiry` on Cloudflare).

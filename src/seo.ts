@@ -1,5 +1,16 @@
 import { APP_VERSION, BRAND_NAME } from '@/consts';
-import { exhibitionOgImage, getAbout, getCookies, getLegal, getSlug, workOgImage } from '@/lib/content';
+import {
+	defaultSnapshot,
+	exhibitionOgImage,
+	getAbout,
+	getCookies,
+	getHome,
+	getLegal,
+	getSlug,
+	getStudio,
+	workOgImage,
+	type SiteSnapshot,
+} from '@/lib/content';
 import { locales, t, type Locale } from '@/i18n';
 import { resolveRoute } from './routes';
 import { siteUrl } from './site';
@@ -36,14 +47,14 @@ export type MetaInput = {
 	noindex?: boolean;
 };
 
-function translatePath(locale: Locale, target: Locale, path: string): string {
+function translatePath(locale: Locale, target: Locale, path: string, snapshot: SiteSnapshot): string {
 	if (path === '/') return '/';
 	const segments = path.split('/').filter(Boolean);
 	const translated = segments.map((segment) => {
 		for (const key of PATH_KEYS) {
 			if (t(locale, key) === segment) return t(target, key);
 		}
-		const route = resolveRoute(`${locale === 'ca' ? '' : `/${locale}`}/${path.replace(/^\//, '')}`);
+		const route = resolveRoute(`${locale === 'ca' ? '' : `/${locale}`}/${path.replace(/^\//, '')}`, snapshot);
 		if (route.kind === 'work') return getSlug(route.work, target);
 		if (route.kind === 'shopWork') return getSlug(route.work, target);
 		return segment;
@@ -55,26 +66,27 @@ function withTrailingSlash(path: string): string {
 	return path === '/' ? '/' : `${path.replace(/\/+$/, '')}/`;
 }
 
-export function pageUrl(locale: Locale, path: string): string {
+export function pageUrl(locale: Locale, path: string, snapshot: SiteSnapshot = defaultSnapshot, origin = ORIGIN): string {
 	const prefix = locale === 'ca' ? '' : `/${locale}`;
-	const translated = withTrailingSlash(translatePath(locale, locale, path));
-	return `${ORIGIN}${BASE.replace(/\/$/, '')}${prefix}${translated}`;
+	const translated = withTrailingSlash(translatePath(locale, locale, path, snapshot));
+	return `${origin}${BASE.replace(/\/$/, '')}${prefix}${translated}`;
 }
 
-export function alternateUrl(locale: Locale, target: Locale, path: string): string {
+export function alternateUrl(locale: Locale, target: Locale, path: string, snapshot: SiteSnapshot = defaultSnapshot, origin = ORIGIN): string {
 	const prefix = target === 'ca' ? '' : `/${target}`;
-	const translated = withTrailingSlash(translatePath(locale, target, path));
-	return `${ORIGIN}${BASE.replace(/\/$/, '')}${prefix}${translated}`;
+	const translated = withTrailingSlash(translatePath(locale, target, path, snapshot));
+	return `${origin}${BASE.replace(/\/$/, '')}${prefix}${translated}`;
 }
 
-export function metaFor(pathname: string): MetaInput {
-	const route = resolveRoute(pathname);
+export function metaFor(pathname: string, snapshot: SiteSnapshot = defaultSnapshot): MetaInput {
+	const route = resolveRoute(pathname, snapshot);
 	const { locale } = route;
+	const home = getHome(locale, snapshot);
 	switch (route.kind) {
 		case 'home':
 			return { locale, path: '/', title: t(locale, 'home.title') };
 		case 'gallery':
-			return { locale, path: `/${t(locale, 'gallery.path')}`, title: t(locale, 'gallery.page.title'), description: t(locale, 'gallery.page.meta') };
+			return { locale, path: `/${t(locale, 'gallery.path')}`, title: home.galleryTitle, description: t(locale, 'gallery.page.meta') };
 		case 'work': {
 			const work = route.work;
 			return {
@@ -88,7 +100,7 @@ export function metaFor(pathname: string): MetaInput {
 			};
 		}
 		case 'exhibitions':
-			return { locale, path: `/${t(locale, 'exhibitions.path')}`, title: t(locale, 'exhibitions.page.title'), description: t(locale, 'exhibitions.page.meta') };
+			return { locale, path: `/${t(locale, 'exhibitions.path')}`, title: home.exhibitionsTitle, description: t(locale, 'exhibitions.page.meta') };
 		case 'exhibition': {
 			const exhibition = route.exhibition;
 			return {
@@ -100,7 +112,7 @@ export function metaFor(pathname: string): MetaInput {
 			};
 		}
 		case 'shop':
-			return { locale, path: `/${t(locale, 'shop.path')}`, title: t(locale, 'shop.page.title'), description: t(locale, 'shop.page.meta') };
+			return { locale, path: `/${t(locale, 'shop.path')}`, title: home.shopTitle, description: t(locale, 'shop.page.meta') };
 		case 'shopWork': {
 			const work = route.work;
 			const status = work.shop.status;
@@ -119,25 +131,17 @@ export function metaFor(pathname: string): MetaInput {
 		case 'order':
 			return { locale, path: `/${t(locale, 'order.path')}/${t(locale, 'shop.contact.path')}`, title: t(locale, 'shop.contact.title'), description: t(locale, 'shop.contact.meta') };
 		case 'about': {
-			const about = getAbout(locale);
+			const about = getAbout(locale, snapshot);
 			return { locale, path: `/${t(locale, 'about.path')}`, title: about.title, description: about.lead };
 		}
 		case 'legal': {
-			const legal = getLegal(locale);
+			const legal = getLegal(locale, snapshot);
 			return { locale, path: `/${t(locale, 'legal.path')}`, title: legal.title, description: legal.lead };
 		}
 		case 'cookies': {
-			const cookies = getCookies(locale);
+			const cookies = getCookies(locale, snapshot);
 			return { locale, path: `/${t(locale, 'cookie.path')}`, title: cookies.title, description: cookies.lead };
 		}
-		case 'pageEditor': {
-			const page = route.page;
-			const data = page === 'about' ? getAbout(locale) : page === 'legal' ? getLegal(locale) : getCookies(locale);
-			const pathKey = page === 'about' ? 'about.path' : page === 'legal' ? 'legal.path' : 'cookie.path';
-			return { locale, path: `/${t(locale, pathKey)}`, title: data.title, description: data.lead };
-		}
-		case 'pieceEditor':
-			return { locale, path: `/${t(locale, 'gallery.path')}`, title: route.work?.title[locale] ?? t(locale, 'editor.add.path'), noindex: true };
 		default:
 			return { locale, path: '/', title: t(locale, 'notfound.title'), noindex: true };
 	}
@@ -146,14 +150,15 @@ export function metaFor(pathname: string): MetaInput {
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Full document head contents for a route. */
-export function renderHead(meta: MetaInput): string {
+export function renderHead(meta: MetaInput, snapshot: SiteSnapshot = defaultSnapshot, origin = ORIGIN): string {
 	const locale = meta.locale;
-	const title = meta.title ?? BRAND_NAME;
+	const brandName = getStudio(snapshot).brandName || BRAND_NAME;
+	const title = meta.title ?? brandName;
 	const description = meta.description ?? t(locale, 'meta.description');
-	const fullTitle = meta.title ? `${title} · ${BRAND_NAME}` : BRAND_NAME;
-	const ogImage = `${ORIGIN}${BASE}${meta.image ?? 'og-image.jpg'}`;
-	const url = pageUrl(locale, meta.path);
-	const alternates = locales.map((code) => ({ code, href: alternateUrl(locale, code, meta.path) }));
+	const fullTitle = meta.title ? `${title} · ${brandName}` : brandName;
+	const ogImage = `${origin}${BASE}${meta.image ?? 'og-image.jpg'}`;
+	const url = pageUrl(locale, meta.path, snapshot, origin);
+	const alternates = locales.map((code) => ({ code, href: alternateUrl(locale, code, meta.path, snapshot, origin) }));
 	const product = meta.product;
 	const artformLabel = locale === 'ca' ? 'Ceràmica artesanal' : locale === 'es' ? 'Cerámica artesanal' : 'Handmade ceramics';
 	const structuredData =
@@ -166,7 +171,7 @@ export function renderHead(meta: MetaInput): string {
 					image: [ogImage],
 					url,
 					sku: product.sku,
-					brand: { '@type': 'Brand', name: BRAND_NAME },
+					brand: { '@type': 'Brand', name: brandName },
 					offers: {
 						'@type': 'Offer',
 						url,
@@ -189,8 +194,8 @@ export function renderHead(meta: MetaInput): string {
 				: {
 						'@context': 'https://schema.org',
 						'@type': 'WebSite',
-						name: BRAND_NAME,
-						url: `${ORIGIN}${BASE}`,
+						name: brandName,
+						url: `${origin}${BASE}`,
 						inLanguage: locale,
 						description,
 						image: ogImage,
@@ -210,9 +215,9 @@ export function renderHead(meta: MetaInput): string {
 	if (!meta.noindex) {
 		tags.push(`<link rel="canonical" href="${url}">`);
 		for (const alt of alternates) tags.push(`<link rel="alternate" hreflang="${alt.code}" href="${alt.href}">`);
-		tags.push(`<link rel="alternate" hreflang="x-default" href="${alternateUrl(locale, 'ca', meta.path)}">`);
+		tags.push(`<link rel="alternate" hreflang="x-default" href="${alternateUrl(locale, 'ca', meta.path, snapshot, origin)}">`);
 	}
-	tags.push(`<meta property="og:site_name" content="${BRAND_NAME}">`);
+	tags.push(`<meta property="og:site_name" content="${escape(brandName)}">`);
 	tags.push(`<meta property="og:type" content="${meta.ogType ?? 'website'}">`);
 	tags.push(`<meta property="og:title" content="${escape(fullTitle)}">`);
 	tags.push(`<meta property="og:description" content="${escape(description)}">`);
@@ -229,14 +234,14 @@ export function renderHead(meta: MetaInput): string {
 	tags.push(`<meta name="twitter:description" content="${escape(description)}">`);
 	tags.push(`<meta name="twitter:image" content="${ogImage}">`);
 	if (meta.imageAlt) tags.push(`<meta name="twitter:image:alt" content="${escape(meta.imageAlt)}">`);
-	tags.push(`<script type="application/ld+json">${JSON.stringify(structuredData)}</script>`);
+	tags.push(`<script type="application/ld+json">${JSON.stringify(structuredData).replace(/</g, '\\u003c')}</script>`);
 	tags.push(`<link rel="manifest" href="${BASE}manifest.webmanifest">`);
 	tags.push(`<meta name="theme-color" content="${lightThemeColor}">`);
 	tags.push(`<script>${themeBootstrap}</script>`);
 	tags.push('<meta name="mobile-web-app-capable" content="yes">');
 	tags.push('<meta name="apple-mobile-web-app-capable" content="yes">');
 	tags.push('<meta name="apple-mobile-web-app-status-bar-style" content="default">');
-	tags.push(`<meta name="apple-mobile-web-app-title" content="${BRAND_NAME}">`);
+	tags.push(`<meta name="apple-mobile-web-app-title" content="${escape(brandName)}">`);
 	tags.push(`<meta name="version" content="${escape(APP_VERSION)}">`);
 	tags.push(`<link rel="apple-touch-icon" href="${BASE}apple-touch-icon.png" sizes="180x180">`);
 	return tags.join('');
@@ -248,14 +253,15 @@ function setMetaAttr(selector: string, attr: string, value: string) {
 }
 
 /** Synchronise document title, canonical URL, and Open Graph tags on client-side SPA navigation. */
-export function syncDocumentMeta(pathname: string): void {
-	const meta = metaFor(pathname);
+export function syncDocumentMeta(pathname: string, snapshot: SiteSnapshot = defaultSnapshot): void {
+	const meta = metaFor(pathname, snapshot);
 	const locale = meta.locale;
-	const title = meta.title ?? BRAND_NAME;
+	const brandName = getStudio(snapshot).brandName || BRAND_NAME;
+	const title = meta.title ?? brandName;
 	const description = meta.description ?? t(locale, 'meta.description');
-	const fullTitle = meta.title ? `${title} · ${BRAND_NAME}` : BRAND_NAME;
+	const fullTitle = meta.title ? `${title} · ${brandName}` : brandName;
 	const ogImage = `${ORIGIN}${BASE}${meta.image ?? 'og-image.jpg'}`;
-	const url = pageUrl(locale, meta.path);
+	const url = pageUrl(locale, meta.path, snapshot);
 
 	document.documentElement.lang = locale;
 	document.title = fullTitle;

@@ -1,13 +1,15 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
-import { Link, useLocation, useNavigationType } from 'react-router';
-import { APP_VERSION, APP_VERSION_DETAIL, BRAND_NAME, INQUIRY_ENDPOINT, SHOP_ENABLED, TURNSTILE_SITE_KEY } from '@/consts';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useNavigationType } from 'react-router';
+import { APP_VERSION, APP_VERSION_DETAIL, BRAND_NAME, INQUIRY_ENDPOINT, SHOP_DISABLED_BY_ENV, TURNSTILE_SITE_KEY } from '@/consts';
 import {
-	exhibitions,
 	getAbout,
 	getCookies,
+	getHome,
 	getLegal,
 	getSlug,
-	works,
+	imageSmallUrl,
+	imageUrl,
+	useContent,
 	type Exhibition,
 	type ContentImage,
 	type Work,
@@ -19,22 +21,8 @@ import { ThemeControl } from './ThemeControl';
 
 type TKey = Parameters<typeof t>[1];
 
-const IMG = (file: string) => `${BASE}/images/${file}.webp`;
-const INSTAGRAM = 'https://www.instagram.com/nautilceramica/';
-const DEV_EDITOR = import.meta.env?.DEV === true;
-
-function pieceEditorUrl(locale: Locale, mode: 'add' | 'edit', id?: string) {
-	const segment = mode === 'add' ? 'editor.add.path' : 'editor.edit.path';
-	const path = `/${t(locale, 'editor.path')}/${t(locale, 'editor.pieces.path')}/${t(locale, segment)}${id ? `/${id}` : ''}`;
-	return localeUrl(locale, path);
-}
-
-function pageEditorUrl(locale: Locale, page: 'about' | 'legal' | 'cookies') {
-	const key = page === 'about' ? 'editor.page.about.path' : page === 'legal' ? 'editor.page.legal.path' : 'editor.page.cookies.path';
-	return localeUrl(locale, `/${t(locale, 'editor.path')}/${t(locale, 'editor.pages.path')}/${t(locale, key)}`);
-}
-
 export function Footer({ locale, studio = false, children }: { locale: Locale; studio?: boolean; children?: React.ReactNode }) {
+	const { studio: studioSettings } = useContent();
 	return (
 		<footer className="site-footer">
 			<span className="footer-version" data-studio={studio || undefined} title={APP_VERSION_DETAIL}>{APP_VERSION}</span>
@@ -43,7 +31,7 @@ export function Footer({ locale, studio = false, children }: { locale: Locale; s
 				<Link className="footer-legal" to={localeUrl(locale, `/${t(locale, 'about.path')}`)}>{t(locale, 'about.footer')}</Link>
 				<Link className="footer-legal" to={localeUrl(locale, `/${t(locale, 'legal.path')}`)}>{t(locale, 'legal.footer')}</Link>
 				<Link className="footer-cookies" to={localeUrl(locale, `/${t(locale, 'cookie.path')}`)}>{t(locale, 'cookie.footer')}</Link>
-				<a className="footer-instagram" href={INSTAGRAM} target="_blank" rel="noopener noreferrer">Instagram</a>
+				<a className="footer-instagram" href={studioSettings.instagramUrl} target="_blank" rel="noopener noreferrer">Instagram</a>
 			</div>
 		</footer>
 	);
@@ -56,6 +44,7 @@ function StudioHeader({ locale, languageTarget, selection, section, detail = fal
 	section?: 'gallery' | 'exhibitions' | 'shop' | 'about';
 	detail?: boolean;
 }) {
+	const { studio } = useContent();
 	const [menuOpen, setMenuOpen] = useState(false);
 	const menuButton = useRef<HTMLButtonElement>(null);
 	const languageMenu = useRef<HTMLDetailsElement>(null);
@@ -80,7 +69,7 @@ function StudioHeader({ locale, languageTarget, selection, section, detail = fal
 			}
 		}}>
 			<Link className="studio-brand" to={localeUrl(locale, '/')}>
-				<img src={`${BASE}/nautilus-horizontal.svg`} alt={BRAND_NAME} width="226" height="30" />
+				<img src={`${BASE}/nautilus-horizontal.svg`} alt={studio.brandName || BRAND_NAME} width="226" height="30" />
 			</Link>
 			<button className="studio-menu" type="button" ref={menuButton} aria-expanded={menuOpen} aria-controls={menuId} onClick={() => setMenuOpen(!menuOpen)}>
 				{t(locale, 'studio.menu')}
@@ -108,6 +97,8 @@ function StudioHeader({ locale, languageTarget, selection, section, detail = fal
 }
 
 export function ShareButton({ title, text, locale }: { title: string; text: string; locale: Locale }) {
+	const { studio } = useContent();
+	const brandName = studio.brandName || BRAND_NAME;
 	const defaultLabel = t(locale, 'shop.share');
 	const [label, setLabel] = useState(defaultLabel);
 	const [busy, setBusy] = useState(false);
@@ -117,7 +108,7 @@ export function ShareButton({ title, text, locale }: { title: string; text: stri
 		setBusy(true);
 		try {
 			if (typeof navigator.share === 'function') {
-				await navigator.share({ title: `${title} · ${BRAND_NAME}`, url: window.location.href });
+				await navigator.share({ title: `${title} · ${brandName}`, url: window.location.href });
 				setLabel(t(locale, 'shop.share.shared'));
 			} else {
 				await navigator.clipboard.writeText(window.location.href);
@@ -160,52 +151,30 @@ export function ShareButton({ title, text, locale }: { title: string; text: stri
 	);
 }
 
-const STUDIO_PHOTOS: Record<string, { width: number; height: number; small?: number }> = {
-	'exhibitions/exposicion_calabaza_en_llotja': { width: 1440, height: 754, small: 760 },
-	'works/aceitera/aceitera_taller-de-hoji': { width: 1440, height: 1919 },
-	'works/aceitera/aceitera_taller-de-hoji-02': { width: 1440, height: 1919 },
-	'works/bol-de-taller/bol_en_taller_de_hoji': { width: 1440, height: 1440, small: 680 },
-	'works/jarron/jarron-08-26_01': { width: 1440, height: 1919, small: 680 },
-	'works/jarron/jarron-08-26_02': { width: 1440, height: 1919 },
-	'works/jarron/jarron-08-26_03': { width: 1440, height: 1919 },
-	'works/jarron-alt/jarron-alto_taller-de-hoji': { width: 1440, height: 1919, small: 680 },
-	'works/jarron-alt/jarron-alto_taller-de-hoji-02': { width: 1440, height: 1919 },
-	'works/jarron-pf/jarron-pf': { width: 1440, height: 1920, small: 680 },
-	'works/plat-de-taller/plato_en_taller_de_hoji': { width: 1440, height: 1440, small: 640 },
-	'works/peces-descacs/proyecto-dama_en_taller-de-hoji': { width: 1440, height: 1440, small: 520 },
-	'works/peces-descacs/proyecto-alfil-negro_en_taller-de-hoji': { width: 1440, height: 1440 },
-	'works/setrillera-ergonomica-blava/setrillera-ergonomica-blava-01': { width: 923, height: 2048, small: 480 },
-	'works/setrillera-ergonomica-blava/setrillera-ergonomica-blava-02': { width: 923, height: 2048 },
-	'works/setrillera-ergonomica-blava/setrillera-ergonomica-blava-03': { width: 923, height: 2048 },
-	'works/setrillera-ergonomica-blava/setrillera-ergonomica-blava-04': { width: 923, height: 2048, small: 480 },
-	'works/setrillera-terrosa/setrillera-terrosa-01': { width: 923, height: 2048 },
-	'works/setrillera-terrosa/setrillera-terrosa-02': { width: 923, height: 2048 },
-	'works/exprimidor/exprimidor-01': { width: 849, height: 1130 },
-};
-
-function StudioImage({ file, alt, sizes, priority = false, locale }: {
-	file: string;
-	alt: string;
+function StudioImage({ image, alt, sizes, priority = false, locale }: {
+	image: ContentImage;
+	alt?: string;
 	sizes: string;
 	priority?: boolean;
 	locale: Locale;
 }) {
 	const [pending, setPending] = useState(false);
 	const imageRef = useRef<HTMLImageElement>(null);
-	const photo = STUDIO_PHOTOS[file];
-	const src = IMG(file);
-	const srcSet = photo?.small ? `${IMG(`${file}-${photo.small}`)} ${photo.small}w, ${src} ${photo.width}w` : undefined;
+	const src = imageUrl(image, BASE);
+	const smallSrc = imageSmallUrl(image, BASE);
+	const srcSet = smallSrc && image.width && image.smallWidth ? `${smallSrc} ${image.smallWidth}w, ${src} ${image.width}w` : undefined;
+	const resolvedAlt = alt ?? image.alt[locale];
 
 	useEffect(() => {
 		if (!priority || imageRef.current?.complete) return;
 		const timer = window.setTimeout(() => setPending(!imageRef.current?.complete), 400);
 		return () => window.clearTimeout(timer);
-	}, [file, priority]);
+	}, [src, priority]);
 
 	return (
 		<div className="studio-image">
 			<img ref={imageRef} src={src} srcSet={srcSet} sizes={srcSet ? sizes : undefined}
-				width={photo?.width} height={photo?.height} alt={alt}
+				width={image.width} height={image.height} alt={resolvedAlt}
 				loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined}
 				onLoad={() => setPending(false)} onError={() => setPending(false)} />
 			{pending && (
@@ -219,36 +188,43 @@ function StudioImage({ file, alt, sizes, priority = false, locale }: {
 }
 
 export function Welcome({ locale }: { locale: Locale }) {
-	const plate = works.find((work) => work.id === 'plat-de-taller');
-	const chess = works.find((work) => work.id === 'peces-descacs');
+	const snapshot = useContent();
+	const copy = getHome(locale, snapshot);
+	const primary = snapshot.works.find((work) => work.featuredSlot === 'primary') ?? snapshot.works[0];
+	const secondary =
+		snapshot.works.find((work) => work.featuredSlot === 'secondary' && work.id !== primary?.id) ??
+		snapshot.works.find((work) => work.id !== primary?.id);
 	const galleryHref = localeUrl(locale, `/${t(locale, 'gallery.path')}`);
+	const titleLines = copy.title.split('\n');
 
 	return (
 		<main className="studio-page studio-home">
 			<StudioHeader locale={locale} languageTarget={(code) => localeUrl(code, '/')} />
 			<section className="studio-hero" aria-labelledby="studio-title">
 				<div className="studio-intro">
-					<p className="studio-kicker">{t(locale, 'studio.eyebrow')}</p>
-					<h1 id="studio-title">Zara Castillo<br />Martínez</h1>
-					<p>{t(locale, 'studio.description')}</p>
-					<Link className="studio-explore" to={galleryHref}>{t(locale, 'studio.explore')} <span aria-hidden="true">↗</span></Link>
+					<p className="studio-kicker">{copy.eyebrow}</p>
+					<h1 id="studio-title">
+						{titleLines.map((line, index) => (
+							<React.Fragment key={index}>{index > 0 && <br />}{line}</React.Fragment>
+						))}
+					</h1>
+					<p>{copy.description}</p>
+					<Link className="studio-explore" to={galleryHref}>{copy.exploreCta} <span aria-hidden="true">↗</span></Link>
 				</div>
 				<div className="studio-featured">
-					{plate && (
-						<Link className="studio-plate" to={localeUrl(locale, `/${t(locale, 'gallery.path')}/${getSlug(plate, locale)}`)}>
-							<StudioImage file={plate.images[0].file} alt={t(locale, 'art.plate')} locale={locale} sizes="(max-width: 760px) 80vw, (max-width: 1600px) 43vw, 688px" priority />
+					{primary && (
+						<Link className="studio-plate" to={localeUrl(locale, `/${t(locale, 'gallery.path')}/${getSlug(primary, locale)}`)}>
+							<StudioImage image={primary.images[0]} locale={locale} sizes="(max-width: 760px) 80vw, (max-width: 1600px) 43vw, 688px" priority />
 						</Link>
 					)}
-					{chess && (
-						<Link className="studio-chess" to={localeUrl(locale, `/${t(locale, 'gallery.path')}/${getSlug(chess, locale)}`)}>
-							<StudioImage file={chess.images[0].file} alt={chess.images[0].alt[locale]} locale={locale} sizes="(max-width: 760px) 35vw, 280px" />
+					{secondary && (
+						<Link className="studio-chess" to={localeUrl(locale, `/${t(locale, 'gallery.path')}/${getSlug(secondary, locale)}`)}>
+							<StudioImage image={secondary.images[0]} locale={locale} sizes="(max-width: 760px) 35vw, 280px" />
 						</Link>
 					)}
 				</div>
 			</section>
-			<Footer locale={locale} studio>
-				{DEV_EDITOR && <Link to={pieceEditorUrl(locale, 'add')}>{t(locale, 'editor.add')}</Link>}
-			</Footer>
+			<Footer locale={locale} studio />
 		</main>
 	);
 }
@@ -268,15 +244,17 @@ function useArchiveHeading() {
 }
 
 export function Gallery({ locale }: { locale: Locale }) {
-	const pieces = works.filter((work) => work.id !== 'calabaza-a-la-llotja');
+	const snapshot = useContent();
+	const copy = getHome(locale, snapshot);
+	const pieces = snapshot.works.filter((work) => work.showInGallery !== false);
 	const heading = useArchiveHeading();
 	return (
 		<main className="studio-page studio-archive">
 			<StudioHeader locale={locale} section="gallery" languageTarget={(code) => localeUrl(code, `/${t(code, 'gallery.path')}`)} />
 			<section className="studio-archive-content" aria-labelledby="gallery-title">
 				<header className="studio-archive-intro">
-					<h1 id="gallery-title" ref={heading} tabIndex={-1}>{t(locale, 'gallery.page.title')}</h1>
-					<p>{t(locale, 'gallery.page.description')}</p>
+					<h1 id="gallery-title" ref={heading} tabIndex={-1}>{copy.galleryTitle}</h1>
+					<p>{copy.galleryDescription}</p>
 				</header>
 				<ul className="studio-art-grid">
 					{pieces.map((work, index) => {
@@ -286,7 +264,7 @@ export function Gallery({ locale }: { locale: Locale }) {
 						return (
 							<li className="studio-art-card" key={work.id} data-category={work.category}>
 								<Link to={localeUrl(locale, `/${t(locale, 'gallery.path')}/${getSlug(work, locale)}`)} aria-labelledby={titleId}>
-									<StudioImage file={image.file} alt={image.alt[locale]} locale={locale} priority={index === 0}
+									<StudioImage image={image} locale={locale} priority={index === 0}
 										sizes="(max-width: 700px) 78vw, (max-width: 1600px) 29vw, 460px" />
 									<h2 id={titleId}>{title}</h2>
 								</Link>
@@ -295,9 +273,7 @@ export function Gallery({ locale }: { locale: Locale }) {
 					})}
 				</ul>
 			</section>
-			<Footer locale={locale} studio>
-				{DEV_EDITOR && <Link to={pieceEditorUrl(locale, 'add')}>{t(locale, 'editor.add')}</Link>}
-			</Footer>
+			<Footer locale={locale} studio />
 		</main>
 	);
 }
@@ -309,20 +285,19 @@ function PiecePhotos({ locale, front, secondary, caption, category }: {
 	caption?: string;
 	category?: Work['category'];
 }) {
-	const photo = STUDIO_PHOTOS[front.file];
-	const square = (photo && photo.width === photo.height) || ['bowl', 'cup', 'juicer', 'plate'].includes(category ?? '');
-	const wide = photo && photo.width > photo.height;
+	const square = (front.width && front.height && front.width === front.height) || ['bowl', 'cup', 'juicer', 'plate'].includes(category ?? '');
+	const wide = Boolean(front.width && front.height && front.width > front.height);
 	const aspect = wide ? 'wide' : square ? 'square' : 'portrait';
 
 	return (
 		<div className="studio-piece-photos" data-aspect={aspect} data-layout={secondary ? 'pair' : 'single'}>
 			<figure className="studio-front">
-				<StudioImage file={front.file} alt={front.alt[locale]} locale={locale}
+				<StudioImage image={front} locale={locale}
 					sizes={secondary ? '(max-width: 760px) 68vw, (max-width: 1600px) 33vw, 525px' : '(max-width: 760px) 75vw, (max-width: 1600px) 43vw, 690px'} priority />
 			</figure>
 			{secondary && (
 				<figure className="studio-side">
-					<StudioImage file={secondary.file} alt={secondary.alt[locale]} locale={locale} sizes="(max-width: 760px) 30vw, 270px" />
+					<StudioImage image={secondary} locale={locale} sizes="(max-width: 760px) 30vw, 270px" />
 					{caption && <figcaption>{caption}</figcaption>}
 				</figure>
 			)}
@@ -334,7 +309,17 @@ function MorePiecePhotos({ locale, images }: { locale: Locale; images: ContentIm
 	if (!images.length) return null;
 	return (
 		<div className="studio-more-photos">
-			{images.map((image) => <img key={image.file} src={IMG(image.file)} alt={image.alt[locale]} loading="lazy" decoding="async" />)}
+			{images.map((image) => (
+				<img
+					key={image.r2Key ?? image.file}
+					src={imageUrl(image, BASE)}
+					alt={image.alt[locale]}
+					width={image.width}
+					height={image.height}
+					loading="lazy"
+					decoding="async"
+				/>
+			))}
 		</div>
 	);
 }
@@ -375,13 +360,12 @@ function ArchiveJournal({ locale, section, languageTarget, title, description, c
 				) : (
 					<div className="studio-archive-photos">
 						{images.map((image, index) => {
-							const photo = STUDIO_PHOTOS[image.file];
-							const portraitWidth = photo && photo.height > photo.width
-								? `${Math.round(92 * photo.width / photo.height)}svh`
+							const portraitWidth = image.width && image.height && image.height > image.width
+								? `${Math.round(92 * image.width / image.height)}svh`
 								: undefined;
 							return (
-								<figure key={image.file} style={portraitWidth ? { maxWidth: portraitWidth } : undefined}>
-									<StudioImage file={image.file} alt={image.alt[locale]} locale={locale} priority={index === 0}
+								<figure key={image.r2Key ?? image.file} style={portraitWidth ? { maxWidth: portraitWidth } : undefined}>
+									<StudioImage image={image} locale={locale} priority={index === 0}
 										sizes="(max-width: 760px) 89vw, (max-width: 1600px) 53vw, 840px" />
 								</figure>
 							);
@@ -404,8 +388,7 @@ export function WorkJournal({ locale, work }: { locale: Locale; work: Work }) {
 		: null;
 	return (
 		<ArchiveJournal locale={locale} section="gallery" title={title} description={description} context={t(locale, `work.made.${work.made}`)} images={work.images} category={work.category}
-			languageTarget={(code) => localeUrl(code, `/${t(code, 'gallery.path')}/${getSlug(work, code)}`)}
-			backActions={DEV_EDITOR && <Link to={pieceEditorUrl(locale, 'edit', work.id)}>{t(locale, 'editor.edit')}</Link>}>
+			languageTarget={(code) => localeUrl(code, `/${t(code, 'gallery.path')}/${getSlug(work, code)}`)}>
 			{madeAtLabel && <p className="studio-archive-date">{t(locale, 'work.made_at')} <time dateTime={work.madeAt}>{madeAtLabel}</time></p>}
 			<div className="studio-archive-actions">
 				<ShareButton title={title} text={description} locale={locale} />
@@ -420,17 +403,19 @@ export function WorkJournal({ locale, work }: { locale: Locale; work: Work }) {
 }
 
 export function Exhibitions({ locale }: { locale: Locale }) {
+	const snapshot = useContent();
+	const copy = getHome(locale, snapshot);
 	const heading = useArchiveHeading();
 	return (
 		<main className="studio-page studio-archive">
 			<StudioHeader locale={locale} section="exhibitions" languageTarget={(code) => localeUrl(code, `/${t(code, 'exhibitions.path')}`)} />
 			<section className="studio-archive-content studio-exhibitions" aria-labelledby="exhibitions-title">
 				<header className="studio-archive-intro">
-					<p className="studio-kicker">{t(locale, 'exhibitions.page.eyebrow')}</p>
-					<h1 id="exhibitions-title" ref={heading} tabIndex={-1}>{t(locale, 'exhibitions.page.title')}</h1>
-					<p>{t(locale, 'exhibitions.page.description')}</p>
+					<p className="studio-kicker">{copy.exhibitionsEyebrow}</p>
+					<h1 id="exhibitions-title" ref={heading} tabIndex={-1}>{copy.exhibitionsTitle}</h1>
+					<p>{copy.exhibitionsDescription}</p>
 				</header>
-				{exhibitions.map((exhibition, index) => {
+				{snapshot.exhibitions.map((exhibition, index) => {
 					const detail = localeUrl(locale, `/${t(locale, 'exhibitions.path')}/${exhibition.slug}`);
 					const [cover, ...otherImages] = exhibition.images;
 					return (
@@ -444,14 +429,14 @@ export function Exhibitions({ locale }: { locale: Locale }) {
 							</div>
 							<div className="studio-exhibit-photos">
 								<Link to={detail} className="studio-exhibit-cover">
-									<StudioImage file={cover.file} alt={cover.alt[locale]} locale={locale} priority={index === 0}
+									<StudioImage image={cover} locale={locale} priority={index === 0}
 										sizes="(max-width: 760px) 89vw, (max-width: 1600px) 54vw, 860px" />
 								</Link>
 								{otherImages.length > 0 && (
 									<div className="studio-exhibit-thumbs">
 										{otherImages.map((image) => (
-											<Link to={detail} key={image.file}>
-												<StudioImage file={image.file} alt={image.alt[locale]} locale={locale} sizes="(max-width: 760px) 42vw, 240px" />
+											<Link to={detail} key={image.r2Key ?? image.file}>
+												<StudioImage image={image} locale={locale} sizes="(max-width: 760px) 42vw, 240px" />
 											</Link>
 										))}
 									</div>
@@ -481,7 +466,8 @@ export function ExhibitionJournal({ locale, exhibition }: { locale: Locale; exhi
 }
 
 export function About({ locale }: { locale: Locale }) {
-	const about = getAbout(locale);
+	const snapshot = useContent();
+	const about = getAbout(locale, snapshot);
 	const heading = useArchiveHeading();
 	return (
 		<main className="studio-page studio-editorial studio-about">
@@ -521,20 +507,19 @@ export function About({ locale }: { locale: Locale }) {
 						<h2>{about.s5.title}</h2>
 						<p>{about.s5.body}</p>
 						<p>
-							<a href={INSTAGRAM} target="_blank" rel="noopener noreferrer" className="studio-archive-link">Instagram <span aria-hidden="true">↗</span></a>
+							<a href={snapshot.studio.instagramUrl} target="_blank" rel="noopener noreferrer" className="studio-archive-link">Instagram <span aria-hidden="true">↗</span></a>
 						</p>
 					</section>
 				</div>
 			</article>
-			<Footer locale={locale} studio>
-				{DEV_EDITOR && <Link to={pageEditorUrl(locale, 'about')}>{t(locale, 'editor.page')}</Link>}
-			</Footer>
+			<Footer locale={locale} studio />
 		</main>
 	);
 }
 
 export function LegalNotice({ locale }: { locale: Locale }) {
-	const legal = getLegal(locale);
+	const snapshot = useContent();
+	const legal = getLegal(locale, snapshot);
 	const heading = useArchiveHeading();
 	const cookiesHref = localeUrl(locale, `/${t(locale, 'cookie.path')}`);
 	return (
@@ -542,7 +527,6 @@ export function LegalNotice({ locale }: { locale: Locale }) {
 			<StudioHeader locale={locale} languageTarget={(code) => localeUrl(code, `/${t(code, 'legal.path')}`)} />
 			<div className="studio-back">
 				<Link to={localeUrl(locale, '/')}><span aria-hidden="true">←</span> {t(locale, 'legal.back')}</Link>
-				{DEV_EDITOR && <Link to={pageEditorUrl(locale, 'legal')}>{t(locale, 'editor.page')}</Link>}
 			</div>
 			<article className="studio-editorial-content">
 				<header className="studio-archive-intro studio-editorial-intro">
@@ -579,14 +563,14 @@ export function LegalNotice({ locale }: { locale: Locale }) {
 }
 
 export function CookiePolicy({ locale }: { locale: Locale }) {
-	const cookies = getCookies(locale);
+	const snapshot = useContent();
+	const cookies = getCookies(locale, snapshot);
 	const heading = useArchiveHeading();
 	return (
 		<main className="studio-page studio-editorial studio-legal">
 			<StudioHeader locale={locale} languageTarget={(code) => localeUrl(code, `/${t(code, 'cookie.path')}`)} />
 			<div className="studio-back">
 				<Link to={localeUrl(locale, '/')}><span aria-hidden="true">←</span> {t(locale, 'cookie.back')}</Link>
-				{DEV_EDITOR && <Link to={pageEditorUrl(locale, 'cookies')}>{t(locale, 'editor.page')}</Link>}
 			</div>
 			<article className="studio-editorial-content">
 				<header className="studio-archive-intro studio-editorial-intro">
@@ -619,12 +603,11 @@ type ShopCard = {
 	size: string;
 	search: string;
 	href: string;
-	src: string;
-	alt: string;
+	image: ContentImage;
 };
 
-function shopCards(locale: Locale): ShopCard[] {
-	return [...AVAILABLE_WORKS]
+function shopCards(locale: Locale, availableWorks: readonly Work[]): ShopCard[] {
+	return [...availableWorks]
 		.reverse()
 		.map((work) => {
 			const title = work.title[locale];
@@ -645,8 +628,7 @@ function shopCards(locale: Locale): ShopCard[] {
 				size,
 				search,
 				href: localeUrl(locale, `/${t(locale, 'shop.path')}/${t(locale, 'shop.article.path')}/${getSlug(work, locale)}`),
-				src: work.images[0].file,
-				alt: work.images[0].alt[locale],
+				image: work.images[0],
 			};
 		});
 }
@@ -662,10 +644,6 @@ const FILTER_COPY = {
 	es: { search: 'Busca una pieza', all: 'Todas', category: 'Categoría', size: 'Tamaño', empty: 'No hemos encontrado ninguna pieza con estos criterios.' },
 	en: { search: 'Find a piece', all: 'All', category: 'Category', size: 'Size', empty: 'No pieces match these criteria.' },
 };
-
-const AVAILABLE_WORKS = works.filter((work) => work.shop.available);
-const PRESENT_CATEGORIES = PIECE_CATEGORIES.filter((category) => AVAILABLE_WORKS.some((work) => work.category === category));
-const PRESENT_SIZES = PIECE_SIZES.filter((size) => AVAILABLE_WORKS.some((work) => work.size === size));
 
 function useCart() {
 	const [storedItems, setStoredItems] = useState<string[] | null>(null);
@@ -954,6 +932,7 @@ function InquiryForm({ locale, selected, onSuccess }: { locale: Locale; selected
 }
 
 function CartUI({ locale, items, setItems }: { locale: Locale; items: string[]; setItems: React.Dispatch<React.SetStateAction<string[]>> }) {
+	const { works } = useContent();
 	const dialog = useRef<HTMLDialogElement>(null);
 	const id = useId();
 	const titleId = useId();
@@ -1012,7 +991,19 @@ function shopPrice(price: number | undefined, locale: Locale) {
 }
 
 export function Shop({ locale }: { locale: Locale }) {
-	const cards = shopCards(locale);
+	const snapshot = useContent();
+	const copyText = getHome(locale, snapshot);
+	const shopEnabled = !SHOP_DISABLED_BY_ENV && snapshot.studio.shopEnabled;
+	const availableWorks = useMemo(() => snapshot.works.filter((work) => work.shop.available), [snapshot.works]);
+	const presentCategories = useMemo(
+		() => PIECE_CATEGORIES.filter((category) => availableWorks.some((work) => work.category === category)),
+		[availableWorks],
+	);
+	const presentSizes = useMemo(
+		() => PIECE_SIZES.filter((size) => availableWorks.some((work) => work.size === size)),
+		[availableWorks],
+	);
+	const cards = useMemo(() => shopCards(locale, availableWorks), [locale, availableWorks]);
 	const cart = useCart();
 	const copy = FILTER_COPY[locale];
 	const { search } = useLocation();
@@ -1027,9 +1018,9 @@ export function Shop({ locale }: { locale: Locale }) {
 			return options.includes(value) ? value : '';
 		};
 		setQuery(params.get('q') ?? '');
-		setCategory(readFilter('category', PRESENT_CATEGORIES));
-		setSize(readFilter('size', PRESENT_SIZES));
-	}, [search]);
+		setCategory(readFilter('category', presentCategories));
+		setSize(readFilter('size', presentSizes));
+	}, [search, presentCategories, presentSizes]);
 
 	const apply = (next: { q: string; category: string; size: string }) => {
 		setQuery(next.q);
@@ -1054,12 +1045,12 @@ export function Shop({ locale }: { locale: Locale }) {
 	return (
 		<main className="studio-page studio-shop">
 			<StudioHeader locale={locale} section="shop" languageTarget={(code) => localeUrl(code, `/${t(code, 'shop.path')}`)}
-				selection={SHOP_ENABLED && <CartUI locale={locale} items={cart.items} setItems={cart.setItems} />} />
+				selection={shopEnabled && <CartUI locale={locale} items={cart.items} setItems={cart.setItems} />} />
 			<div className="studio-catalog">
 				<div className="studio-shop-head">
 					<div>
-						<h1>{t(locale, 'shop.page.title')}</h1>
-						<p>{t(locale, 'shop.page.description')}</p>
+						<h1>{copyText.shopTitle}</h1>
+						<p>{copyText.shopDescription}</p>
 					</div>
 					{cards.length > 0 && (
 						<form className="studio-filters" role="search" onSubmit={(event) => event.preventDefault()}>
@@ -1075,34 +1066,35 @@ export function Shop({ locale }: { locale: Locale }) {
 									<span className="sr-only">{copy.category}</span>
 									<select name="category" value={category} onChange={(event) => apply({ q: query, category: event.target.value, size })}>
 										<option value="">{copy.category}</option>
-										{PRESENT_CATEGORIES.map((option) => <option value={option} key={option}>{categoryLabel(option, locale)}</option>)}
+										{presentCategories.map((option) => <option value={option} key={option}>{categoryLabel(option, locale)}</option>)}
 									</select>
 								</label>
 								<label className="studio-filter-select" data-active={Boolean(size)}>
 									<span className="sr-only">{copy.size}</span>
-									<select name="size" value={size} disabled={PRESENT_SIZES.length === 0} onChange={(event) => apply({ q: query, category, size: event.target.value })}>
+									<select name="size" value={size} disabled={presentSizes.length === 0} onChange={(event) => apply({ q: query, category, size: event.target.value })}>
 										<option value="">{copy.size}</option>
-										{PRESENT_SIZES.map((option) => <option value={option} key={option}>{sizeLabel(option, locale)}</option>)}
+										{presentSizes.map((option) => <option value={option} key={option}>{sizeLabel(option, locale)}</option>)}
 									</select>
 								</label>
 							</div>
 						</form>
 					)}
 				</div>
+				{!shopEnabled && <p className="studio-count" role="status">{snapshot.studio.shopDisabledDescription[locale]}</p>}
 				{cards.length === 0 ? <p className="studio-count">{t(locale, 'shop.empty')}</p> : (
 					<>
 						<p className="studio-count" role="status">{COUNT_LABELS[locale](visible.length)}</p>
 						{visible.length === 0 && <p className="studio-filter-empty">{copy.empty}</p>}
-						<section className="studio-grid" aria-label={t(locale, 'shop.page.title')}>
+						<section className="studio-grid" aria-label={copyText.shopTitle}>
 							{visible.map((card, index) => (
 								<article key={card.id} className="studio-card" data-piece={card.id} data-category={card.category}>
 									<Link to={card.href}>
-										<StudioImage file={card.src} alt={card.alt} locale={locale} priority={index === 0}
+										<StudioImage image={card.image} locale={locale} priority={index === 0}
 											sizes="(max-width: 760px) 65vw, (max-width: 1600px) 24vw, 380px" />
 										<h2>{card.title}</h2>
 										<div className="studio-card-meta">
-											<span>{SHOP_ENABLED && card.status === 'inquiry' ? t(locale, 'studio.price_inquiry') : card.statusLabel}</span>
-											{SHOP_ENABLED && card.price !== undefined && <span className="studio-card-price">{shopPrice(card.price, locale)}</span>}
+											<span>{shopEnabled && card.status === 'inquiry' ? t(locale, 'studio.price_inquiry') : card.statusLabel}</span>
+											{shopEnabled && card.price !== undefined && <span className="studio-card-price">{shopPrice(card.price, locale)}</span>}
 										</div>
 									</Link>
 								</article>
@@ -1111,14 +1103,14 @@ export function Shop({ locale }: { locale: Locale }) {
 					</>
 				)}
 			</div>
-			<Footer locale={locale} studio>
-				{DEV_EDITOR && <Link to={pieceEditorUrl(locale, 'add')}>{t(locale, 'editor.add')}</Link>}
-			</Footer>
+			<Footer locale={locale} studio />
 		</main>
 	);
 }
 
 export function ShopJournal({ locale, work }: { locale: Locale; work: Work }) {
+	const { works, studio } = useContent();
+	const shopEnabled = !SHOP_DISABLED_BY_ENV && studio.shopEnabled;
 	const title = work.title[locale];
 	const description = work.description[locale];
 	const shop = work.shop;
@@ -1129,23 +1121,22 @@ export function ShopJournal({ locale, work }: { locale: Locale; work: Work }) {
 	const lateral = otherImages.find((image) => image.file.endsWith('/setrillera-ergonomica-blava-04'));
 	const secondary = lateral ?? otherImages[0];
 	const remaining = otherImages.filter((image) => image !== secondary);
-	const canSelect = SHOP_ENABLED && shop.status !== 'sold' && shop.status !== 'reserved';
+	const canSelect = shopEnabled && shop.status !== 'sold' && shop.status !== 'reserved';
 
 	return (
 		<main className="studio-page studio-detail">
 			<StudioHeader locale={locale} section="shop" detail
 				languageTarget={(code) => localeUrl(code, `/${t(code, 'shop.path')}/${t(code, 'shop.article.path')}/${getSlug(work, code)}`)}
-				selection={SHOP_ENABLED && <CartUI locale={locale} items={cart.items} setItems={cart.setItems} />} />
+				selection={shopEnabled && <CartUI locale={locale} items={cart.items} setItems={cart.setItems} />} />
 			<div className="studio-back">
 				<Link to={localeUrl(locale, `/${t(locale, 'shop.path')}`)}><span aria-hidden="true">←</span> {t(locale, 'nav.shop')}</Link>
-				{DEV_EDITOR && <Link to={pieceEditorUrl(locale, 'edit', work.id)}>{t(locale, 'editor.edit')}</Link>}
 			</div>
 			<article className="studio-piece" data-piece={work.id} data-category={work.category}>
 				<header className="studio-piece-intro">
 					<p className="studio-kicker">{work.made === 'hoji' ? t(locale, 'studio.hoji') : t(locale, 'work.made.llotja')}</p>
 					<h1>{title}</h1>
 					<div className="studio-piece-meta">
-						{SHOP_ENABLED && shop.price !== undefined && <span className="studio-piece-price">{shopPrice(shop.price, locale)}</span>}
+						{shopEnabled && shop.price !== undefined && <span className="studio-piece-price">{shopPrice(shop.price, locale)}</span>}
 						<span className="studio-piece-status" data-status={shop.status}>{t(locale, `shop.status.${shop.status}` as TKey)}</span>
 					</div>
 				</header>
@@ -1207,7 +1198,7 @@ export function RelatedPieces({ pieces, category, locale }: { pieces: readonly W
 				{pieces.map((piece) => (
 					<li className="studio-related-card" key={piece.id} data-category={piece.category}>
 						<Link to={localeUrl(locale, `/${t(locale, 'shop.path')}/${t(locale, 'shop.article.path')}/${getSlug(piece, locale)}`)} aria-label={`${piece.title[locale]} — ${labels.view}`}>
-							<StudioImage file={piece.images[0].file} alt={piece.images[0].alt[locale]} locale={locale}
+							<StudioImage image={piece.images[0]} locale={locale}
 								sizes="(max-width: 760px) 78vw, (max-width: 1600px) 28vw, 420px" />
 							<div className="studio-related-meta">
 								<h3>{piece.title[locale]}</h3>
@@ -1222,9 +1213,16 @@ export function RelatedPieces({ pieces, category, locale }: { pieces: readonly W
 }
 
 export function ShopContact({ locale }: { locale: Locale }) {
+	const { works, studio } = useContent();
+	const shopEnabled = !SHOP_DISABLED_BY_ENV && studio.shopEnabled;
 	const shopHref = localeUrl(locale, `/${t(locale, 'shop.path')}`);
+	const navigate = useNavigate();
 	const cart = useCart();
 	const selected = cart.items.map((id) => works.find((work) => work.id === id)).filter((work): work is Work => Boolean(work));
+
+	useEffect(() => {
+		if (!shopEnabled) navigate(shopHref, { replace: true });
+	}, [shopEnabled, shopHref, navigate]);
 
 	return (
 		<main className="studio-page studio-request">
@@ -1233,7 +1231,7 @@ export function ShopContact({ locale }: { locale: Locale }) {
 			<div className="studio-back">
 				<Link to={shopHref}><span aria-hidden="true">←</span> {t(locale, 'shop.contact.back')}</Link>
 			</div>
-			{SHOP_ENABLED ? (
+			{shopEnabled ? (
 				<article className="studio-request-layout">
 					<div className="studio-request-intro">
 						<header className="studio-archive-intro">
@@ -1257,12 +1255,10 @@ export function ShopContact({ locale }: { locale: Locale }) {
 			) : (
 				<article className="studio-request-layout">
 					<header className="studio-archive-intro">
-						<h1>{t(locale, 'shop.contact.title')}</h1>
-						<p>{t(locale, 'shop.contact.fallback')}</p>
-						<a className="studio-archive-link" href={INSTAGRAM} target="_blank" rel="noopener noreferrer">Instagram <span aria-hidden="true">↗</span></a>
+						<h1>{studio.shopDisabledTitle[locale]}</h1>
+						<p>{studio.shopDisabledDescription[locale]}</p>
+						<a className="studio-archive-link" href={studio.instagramUrl} target="_blank" rel="noopener noreferrer">Instagram <span aria-hidden="true">↗</span></a>
 					</header>
-					<meta httpEquiv="refresh" content={`0;url=${shopHref}`} />
-					<script dangerouslySetInnerHTML={{ __html: `window.location.replace(${JSON.stringify(shopHref)});` }} />
 				</article>
 			)}
 			<Footer locale={locale} studio />
