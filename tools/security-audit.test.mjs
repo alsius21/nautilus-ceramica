@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+
+test('public dist bundle and SEO files leak zero admin/editor code or paths', async () => {
+	const distDir = path.join(root, 'dist');
+	const assetsDir = path.join(distDir, 'assets');
+	const assetFiles = (await readdir(assetsDir)).filter((f) => f.endsWith('.js'));
+	assert.ok(assetFiles.length > 0, 'Expected built JS assets in dist/assets');
+
+	const forbiddenSymbols = ['AdminApp', 'WorksPanel', 'InquiriesPanel', 'ExhibitionsPanel', 'PagesPanel', 'PieceEditor', 'PageEditor', '/api/admin/', '/__content/'];
+	for (const file of assetFiles) {
+		const code = await readFile(path.join(assetsDir, file), 'utf8');
+		for (const sym of forbiddenSymbols) {
+			assert.equal(code.includes(sym), false, `Public bundle ${file} must not contain ${sym}`);
+		}
+	}
+
+	const robots = await readFile(path.join(distDir, 'robots.txt'), 'utf8');
+	assert.equal(/admin|contingut|editor/i.test(robots), false, 'Public robots.txt must not reveal admin or editor paths');
+
+	const sitemap = await readFile(path.join(distDir, 'sitemap-0.xml'), 'utf8');
+	assert.equal(/admin|contingut|editor/i.test(sitemap), false, 'Public sitemap must not reveal admin or editor paths');
+
+	const headers = await readFile(path.join(distDir, '_headers'), 'utf8');
+	const scriptSrcMatch = /script-src ([^;]+)/.exec(headers);
+	assert.ok(scriptSrcMatch && !scriptSrcMatch[1].includes("'unsafe-inline'"), 'Public CSP script-src must not allow unsafe-inline');
+	assert.ok(headers.includes("frame-ancestors 'none'"));
+});
+
+test('admin dist-admin build is non-indexed and registers no Service Worker', async () => {
+	const adminDir = path.join(root, 'dist-admin');
+	const indexHtml = await readFile(path.join(adminDir, 'index.html'), 'utf8');
+	assert.ok(indexHtml.includes('noindex, nofollow, noarchive, nosnippet'));
+	assert.equal(indexHtml.includes('manifest.webmanifest'), false);
+
+	const adminAssets = (await readdir(path.join(adminDir, 'assets'))).filter((f) => f.endsWith('.js'));
+	assert.ok(adminAssets.length > 0);
+	for (const file of adminAssets) {
+		const code = await readFile(path.join(adminDir, 'assets', file), 'utf8');
+		assert.equal(code.includes('serviceWorker'), false, 'Admin bundle must not register a Service Worker');
+	}
+});
