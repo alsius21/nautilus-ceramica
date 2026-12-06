@@ -105,4 +105,4 @@ Quan vulguis activar la persistència real a Cloudflare després de fusionar el 
    pnpm build:admin
    pnpm dlx wrangler deploy --config workers/admin/wrangler.jsonc
    ```
-   A GitHub Actions, activa la variable de repositori `CLOUDFLARE_ADMIN_ENABLED=true` per automatitzar el desplegament de `admin.nautilusceramica.com` en cada `push` a `main`.
+   A GitHub Actions, activa la variable de repositori `CLOUDFLARE_ADMIN_ENABLED=true` per automatitzar el desplegament de `admin.nautilusceramica.com` en cada `push` a `main`. Les migracions remotes automàtiques de D1 en CI són opcionals i s'activen amb `CLOUDFLARE_D1_MIGRATIONS_ENABLED=true` un cop `CLOUDFLARE_API_TOKEN` tingui el permís **Account → D1: Edit** (altrament s'apliquen manualment amb `pnpm dlx wrangler d1 migrations apply nautilus-cms --remote`).

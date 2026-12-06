@@ -47,7 +47,7 @@ jobs:
           PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY || '0x4AAAAAAGhBwhpN0MSssNUo' }}
 
       - name: Apply remote D1 migrations
-        if: env.CLOUDFLARE_API_TOKEN != ''
+        if: env.CLOUDFLARE_API_TOKEN != '' && vars.CLOUDFLARE_D1_MIGRATIONS_ENABLED == 'true'
         run: pnpm exec wrangler d1 migrations apply nautilus-cms --remote --force
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || '' }}
