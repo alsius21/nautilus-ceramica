@@ -258,6 +258,7 @@ export function ImageManager({
 									<span className="field-label">Alt (CA)</span>
 									<input
 										type="text"
+										data-field-key={`images.${index}.alt.ca`}
 										value={photo.alt.ca}
 										onChange={(e) => {
 											const val = e.target.value;
@@ -269,6 +270,7 @@ export function ImageManager({
 									<span className="field-label">Alt (ES)</span>
 									<input
 										type="text"
+										data-field-key={`images.${index}.alt.es`}
 										value={photo.alt.es}
 										onChange={(e) => {
 											const val = e.target.value;
@@ -280,6 +282,7 @@ export function ImageManager({
 									<span className="field-label">Alt (EN)</span>
 									<input
 										type="text"
+										data-field-key={`images.${index}.alt.en`}
 										value={photo.alt.en}
 										onChange={(e) => {
 											const val = e.target.value;

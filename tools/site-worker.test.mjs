@@ -210,9 +210,18 @@ test('public SSR worker renders updated D1 content, serves R2 media, emits 301 r
 		const workHtml = await workRes.text();
 		assert.match(workHtml, /<title>Gerro de Mar · nautilusceramica<\/title>/);
 		assert.match(workHtml, /og:image" content="https:\/\/nautilusceramica\.com\/media\/works\/gerro-mar\/abcdef123456-og\.jpg"/);
+		assert.match(workHtml, /"@type":"VisualArtwork"/);
 		assert.match(workHtml, /width="1200"/);
 		assert.match(workHtml, /height="1600"/);
 		assert.match(workHtml, /srcSet="\/media\/works\/gerro-mar\/abcdef123456-small\.webp 680w/i);
+
+		const shopWorkRes = await handleSiteRequest(new Request('https://nautilusceramica.com/botiga/article/gerro-de-mar/'), env, null, deps);
+		assert.equal(shopWorkRes.status, 200);
+		assert.match(await shopWorkRes.text(), /"@type":"Product"/);
+
+		const exRes = await handleSiteRequest(new Request('https://nautilusceramica.com/exposicions/argilla-2026/'), env, null, deps);
+		assert.equal(exRes.status, 200);
+		assert.match(await exRes.text(), /"@type":"ExhibitionEvent"/);
 
 		// Multi-variant srcSet emission & serving
 		const v360Key = 'works/gerro-mar/fedcba654321-w360.webp';

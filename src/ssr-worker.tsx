@@ -10,7 +10,7 @@ import {
 import { locales, t, type Locale } from '@/i18n';
 import App from './App';
 import { resolveRoute } from './routes';
-import { alternateUrl, metaFor, pageUrl, renderHead } from './seo';
+import { alternateUrl, buildStructuredData, metaFor, pageUrl, renderHead } from './seo';
 import { siteUrl } from './site';
 
 function localizedPrefix(locale: Locale) {
@@ -105,4 +105,4 @@ export function buildRobotsTxt(origin = siteUrl.origin): string {
 	return ['User-agent: *', 'Allow: /', '', `Sitemap: ${sitemapIndexUrl}`, ''].join('\n');
 }
 
-export { localizedPrefix };
+export { buildStructuredData, defaultSnapshot, localizedPrefix, metaFor, renderHead };

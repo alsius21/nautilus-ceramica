@@ -43,6 +43,9 @@ export type MetaInput = {
 	imageWidth?: number;
 	imageHeight?: number;
 	ogType?: 'website' | 'article' | 'product';
+	entityKind?: 'work' | 'exhibition' | 'shopWork' | 'page';
+	artwork?: { made?: string; category?: string; madeAt?: string; dimensions?: string };
+	exhibition?: { venue: string; url?: string };
 	product?: { price?: number; availability?: string; sku?: string };
 	noindex?: boolean;
 };
@@ -84,9 +87,9 @@ export function metaFor(pathname: string, snapshot: SiteSnapshot = defaultSnapsh
 	const home = getHome(locale, snapshot);
 	switch (route.kind) {
 		case 'home':
-			return { locale, path: '/', title: t(locale, 'home.title') };
+			return { locale, path: '/', title: t(locale, 'home.title'), entityKind: 'page' };
 		case 'gallery':
-			return { locale, path: `/${t(locale, 'gallery.path')}`, title: home.galleryTitle, description: t(locale, 'gallery.page.meta') };
+			return { locale, path: `/${t(locale, 'gallery.path')}`, title: home.galleryTitle, description: t(locale, 'gallery.page.meta'), entityKind: 'page' };
 		case 'work': {
 			const work = route.work;
 			return {
@@ -95,12 +98,19 @@ export function metaFor(pathname: string, snapshot: SiteSnapshot = defaultSnapsh
 				title: work.title[locale],
 				description: work.meta[locale],
 				image: workOgImage(work),
-				imageAlt: work.images[0].alt[locale],
+				imageAlt: work.images[0]?.alt?.[locale],
 				ogType: 'article',
+				entityKind: 'work',
+				artwork: {
+					made: work.made,
+					category: work.category,
+					madeAt: work.madeAt,
+					dimensions: work.shop.dimensions,
+				},
 			};
 		}
 		case 'exhibitions':
-			return { locale, path: `/${t(locale, 'exhibitions.path')}`, title: home.exhibitionsTitle, description: t(locale, 'exhibitions.page.meta') };
+			return { locale, path: `/${t(locale, 'exhibitions.path')}`, title: home.exhibitionsTitle, description: t(locale, 'exhibitions.page.meta'), entityKind: 'page' };
 		case 'exhibition': {
 			const exhibition = route.exhibition;
 			return {
@@ -109,10 +119,17 @@ export function metaFor(pathname: string, snapshot: SiteSnapshot = defaultSnapsh
 				title: exhibition.title[locale],
 				description: exhibition.meta[locale],
 				image: exhibitionOgImage(exhibition),
+				imageAlt: exhibition.images[0]?.alt?.[locale],
+				ogType: 'article',
+				entityKind: 'exhibition',
+				exhibition: {
+					venue: exhibition.venue[locale],
+					url: exhibition.url,
+				},
 			};
 		}
 		case 'shop':
-			return { locale, path: `/${t(locale, 'shop.path')}`, title: home.shopTitle, description: t(locale, 'shop.page.meta') };
+			return { locale, path: `/${t(locale, 'shop.path')}`, title: home.shopTitle, description: t(locale, 'shop.page.meta'), entityKind: 'page' };
 		case 'shopWork': {
 			const work = route.work;
 			const status = work.shop.status;
@@ -123,31 +140,115 @@ export function metaFor(pathname: string, snapshot: SiteSnapshot = defaultSnapsh
 				title: work.title[locale],
 				description: work.meta[locale],
 				image: workOgImage(work),
-				imageAlt: work.images[0].alt[locale],
+				imageAlt: work.images[0]?.alt?.[locale],
 				ogType: 'product',
+				entityKind: 'shopWork',
+				artwork: {
+					made: work.made,
+					category: work.category,
+					madeAt: work.madeAt,
+					dimensions: work.shop.dimensions,
+				},
 				product: { price: work.shop.price, availability, sku: work.id },
 			};
 		}
 		case 'order':
-			return { locale, path: `/${t(locale, 'order.path')}/${t(locale, 'shop.contact.path')}`, title: t(locale, 'shop.contact.title'), description: t(locale, 'shop.contact.meta') };
+			return { locale, path: `/${t(locale, 'order.path')}/${t(locale, 'shop.contact.path')}`, title: t(locale, 'shop.contact.title'), description: t(locale, 'shop.contact.meta'), entityKind: 'page' };
 		case 'about': {
 			const about = getAbout(locale, snapshot);
-			return { locale, path: `/${t(locale, 'about.path')}`, title: about.title, description: about.lead };
+			return { locale, path: `/${t(locale, 'about.path')}`, title: about.title, description: about.lead, entityKind: 'page' };
 		}
 		case 'legal': {
 			const legal = getLegal(locale, snapshot);
-			return { locale, path: `/${t(locale, 'legal.path')}`, title: legal.title, description: legal.lead };
+			return { locale, path: `/${t(locale, 'legal.path')}`, title: legal.title, description: legal.lead, entityKind: 'page' };
 		}
 		case 'cookies': {
 			const cookies = getCookies(locale, snapshot);
-			return { locale, path: `/${t(locale, 'cookie.path')}`, title: cookies.title, description: cookies.lead };
+			return { locale, path: `/${t(locale, 'cookie.path')}`, title: cookies.title, description: cookies.lead, entityKind: 'page' };
 		}
 		default:
-			return { locale, path: '/', title: t(locale, 'notfound.title'), noindex: true };
+			return { locale, path: '/', title: t(locale, 'notfound.title'), noindex: true, entityKind: 'page' };
 	}
 }
 
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export function buildStructuredData(meta: MetaInput, snapshot: SiteSnapshot = defaultSnapshot, origin = ORIGIN): Record<string, unknown> {
+	const locale = meta.locale;
+	const brandName = getStudio(snapshot).brandName || BRAND_NAME;
+	const title = meta.title ?? brandName;
+	const description = meta.description ?? t(locale, 'meta.description');
+	const ogImage = `${origin}${BASE}${meta.image ?? 'og-image.jpg'}`;
+	const url = pageUrl(locale, meta.path, snapshot, origin);
+	const artformLabel = locale === 'ca' ? 'Ceràmica artesanal' : locale === 'es' ? 'Cerámica artesanal' : 'Handmade ceramics';
+	const artMediumLabel = locale === 'ca' ? 'Gres i ceràmica modelada a mà' : locale === 'es' ? 'Gres y cerámica modelada a mano' : 'Stoneware and handmade ceramics';
+	const product = meta.product;
+
+	if (product && product.price !== undefined) {
+		return {
+			'@context': 'https://schema.org',
+			'@type': 'Product',
+			name: title,
+			description,
+			image: [ogImage],
+			url,
+			sku: product.sku,
+			brand: { '@type': 'Brand', name: brandName },
+			offers: {
+				'@type': 'Offer',
+				url,
+				price: product.price,
+				priceCurrency: 'EUR',
+				availability: `https://schema.org/${product.availability ?? 'InStock'}`,
+			},
+		};
+	}
+
+	if (meta.entityKind === 'work' || meta.entityKind === 'shopWork' || product) {
+		const artwork: Record<string, unknown> = {
+			'@context': 'https://schema.org',
+			'@type': 'VisualArtwork',
+			name: title,
+			description,
+			image: [ogImage],
+			url,
+			artform: artformLabel,
+			artMedium: artMediumLabel,
+			creator: { '@type': 'Person', name: 'Zara Castillo Martínez' },
+		};
+		if (meta.artwork?.madeAt) artwork.dateCreated = meta.artwork.madeAt;
+		return artwork;
+	}
+
+	if (meta.entityKind === 'exhibition' && meta.exhibition) {
+		const event: Record<string, unknown> = {
+			'@context': 'https://schema.org',
+			'@type': 'ExhibitionEvent',
+			name: title,
+			description,
+			image: [ogImage],
+			url,
+			location: {
+				'@type': 'Place',
+				name: meta.exhibition.venue,
+			},
+			organizer: { '@type': 'Person', name: 'Zara Castillo Martínez' },
+		};
+		if (meta.exhibition.url) event.sameAs = meta.exhibition.url;
+		return event;
+	}
+
+	return {
+		'@context': 'https://schema.org',
+		'@type': 'WebSite',
+		name: brandName,
+		url: `${origin}${BASE}`,
+		inLanguage: locale,
+		description,
+		image: ogImage,
+		author: { '@type': 'Person', name: 'Zara Castillo Martínez' },
+	};
+}
 
 /** Full document head contents for a route. */
 export function renderHead(meta: MetaInput, snapshot: SiteSnapshot = defaultSnapshot, origin = ORIGIN): string {
@@ -159,48 +260,7 @@ export function renderHead(meta: MetaInput, snapshot: SiteSnapshot = defaultSnap
 	const ogImage = `${origin}${BASE}${meta.image ?? 'og-image.jpg'}`;
 	const url = pageUrl(locale, meta.path, snapshot, origin);
 	const alternates = locales.map((code) => ({ code, href: alternateUrl(locale, code, meta.path, snapshot, origin) }));
-	const product = meta.product;
-	const artformLabel = locale === 'ca' ? 'Ceràmica artesanal' : locale === 'es' ? 'Cerámica artesanal' : 'Handmade ceramics';
-	const structuredData =
-		product && product.price !== undefined
-			? {
-					'@context': 'https://schema.org',
-					'@type': 'Product',
-					name: title,
-					description,
-					image: [ogImage],
-					url,
-					sku: product.sku,
-					brand: { '@type': 'Brand', name: brandName },
-					offers: {
-						'@type': 'Offer',
-						url,
-						price: product.price,
-						priceCurrency: 'EUR',
-						availability: `https://schema.org/${product.availability ?? 'InStock'}`,
-					},
-				}
-			: product
-				? {
-						'@context': 'https://schema.org',
-						'@type': 'VisualArtwork',
-						name: title,
-						description,
-						image: [ogImage],
-						url,
-						artform: artformLabel,
-						creator: { '@type': 'Person', name: 'Zara Castillo Martínez' },
-					}
-				: {
-						'@context': 'https://schema.org',
-						'@type': 'WebSite',
-						name: brandName,
-						url: `${origin}${BASE}`,
-						inLanguage: locale,
-						description,
-						image: ogImage,
-						author: { '@type': 'Person', name: 'Zara Castillo Martínez' },
-					};
+	const structuredData = buildStructuredData(meta, snapshot, origin);
 
 	const tags: string[] = [];
 	tags.push('<meta charset="utf-8">');

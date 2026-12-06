@@ -336,3 +336,65 @@ test('multi-resolution responsive pipeline respects EXIF orientation, prevents u
 		await ctx.close();
 	}
 });
+
+test('SEO analyzer audits real SSR JSON-LD and cross-locale parity while preserving handcrafted meta descriptions', async ({ page, request }) => {
+	await page.goto(servers.adminOrigin);
+	await page.getByLabel('Correu').fill('zara@nautilusceramica.com');
+	await page.getByLabel('Contrasenya').fill('nautilus-test-pass-2026');
+	await page.getByRole('button', { name: 'Entrar al taller' }).click();
+	await expect(page.getByRole('heading', { name: 'Obra i Botiga' })).toBeVisible();
+
+	await page.getByRole('button', { name: '+ Nova peça' }).click();
+	await page.getByLabel('Títol (CA)').fill('Copa Celadon');
+	await page.getByLabel('Descripció (CA)').fill('Copa feta a mà al torn amb esmalt celadon suau de taller.');
+	await page.getByLabel('Meta descripció SEO (CA)').fill('Copa Celadon de gres fet a mà per Nautilus Ceràmica.');
+	await page.getByLabel('Slug URL (CA)').fill('copa-celadon');
+	await page.getByLabel('Visible a la botiga').check();
+	await page.getByLabel('Disponibilitat').selectOption('available');
+	await page.getByLabel('Preu (€ enter)').fill('48');
+
+	await page.locator('input[type="file"]').setInputFiles({
+		name: 'copa-celadon.png',
+		mimeType: 'image/png',
+		buffer: makePngBuffer(64, 64),
+	});
+	await expect(page.locator('.photo-item')).toHaveCount(1);
+
+	// Open SEO panel while ES/EN are blank -> warnings should appear
+	await page.getByRole('button', { name: 'Revisar SEO' }).click();
+	const seoCard = page.locator('.seo-audit-card');
+	await expect(seoCard).toContainText('avis');
+	await seoCard.getByRole('button', { name: /^ES/ }).click();
+	await expect(seoCard).toContainText('Falta traduir el títol a ES');
+
+	// Translate ES/EN + handcrafted meta + unique alt
+	await page.getByLabel('Títol (ES)').fill('Copa Celadón');
+	await page.getByLabel('Títol (EN)').fill('Celadon Cup');
+	await page.getByLabel('Descripció (ES)').fill('Copa hecha a mano al torno con esmalte celadón suave.');
+	await page.getByLabel('Descripció (EN)').fill('Wheel-thrown stoneware cup with soft celadon glaze.');
+	await page.getByLabel('Meta descripció SEO (ES)').fill('Copa Celadón artesanal de gres hecha a mano.');
+	await page.getByLabel('Meta descripció SEO (EN)').fill('Handmade stoneware Celadon Cup by Nautilus Ceràmica.');
+	await page.getByLabel('Alt (CA)').fill('Vista frontal de la copa celadon sobre fusta clara');
+	await page.getByLabel('Alt (ES)').fill('Vista frontal de la copa celadón sobre madera clara');
+	await page.getByLabel('Alt (EN)').fill('Front view of the celadon cup on light wood');
+
+	await page.getByRole('button', { name: 'Publicar peça' }).click();
+	await expect(page.getByRole('status')).toContainText('Peça «Copa Celadon» desada correctament.');
+
+	// Handcrafted meta description must survive save verbatim, and JSON-LD types match route kind
+	const galleryHtml = await (await request.get(`${servers.publicOrigin}/galeria/copa-celadon/`)).text();
+	expect(galleryHtml).toContain('content="Copa Celadon de gres fet a mà per Nautilus Ceràmica."');
+	expect(galleryHtml).toContain('"@type":"VisualArtwork"');
+
+	const shopHtml = await (await request.get(`${servers.publicOrigin}/botiga/article/copa-celadon/`)).text();
+	expect(shopHtml).toContain('"@type":"Product"');
+	expect(shopHtml).toContain('"price":48');
+
+	const exHtml = await (await request.get(`${servers.publicOrigin}/exposicions/argilla-2026/`)).text();
+	expect(exHtml).toContain('"@type":"ExhibitionEvent"');
+
+	// Re-open piece and confirm handcrafted meta persists in form
+	await page.locator('article.work-row', { hasText: 'Copa Celadon' }).getByRole('button', { name: 'Editar' }).click();
+	await expect(page.getByLabel('Meta descripció SEO (CA)')).toHaveValue('Copa Celadon de gres fet a mà per Nautilus Ceràmica.');
+	await expect(page.getByLabel('Meta descripció SEO (ES)')).toHaveValue('Copa Celadón artesanal de gres hecha a mano.');
+});

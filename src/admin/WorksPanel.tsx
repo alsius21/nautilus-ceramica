@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { ContentLifecycleStatus, FeaturedSlot, ShopStatus, WorkContent } from '@/lib/content';
 import { PIECE_CATEGORIES, PIECE_SIZES } from '@/lib/shop-discovery';
 import {
@@ -16,6 +16,20 @@ import {
 import { finalizePhotosForSave, fromContentImages, ImageManager, type EditablePhoto } from './ImageManager';
 import { slugifyClient } from './media-processor';
 import { RevisionHistory } from './RevisionList';
+import { analyzeWorkSeo, toAuditImages } from './seo-analyzer';
+import { SeoAuditPanel } from './SeoAuditPanel';
+
+function focusFieldByKey(fieldKey: string) {
+	const target = document.querySelector<HTMLElement>(`[data-field-key="${CSS.escape(fieldKey)}"]`);
+	if (!target) return;
+	target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+	const focusable = target.matches('input, textarea, select, button')
+		? target
+		: target.querySelector<HTMLElement>('input, textarea, select, button');
+	focusable?.focus({ preventScroll: true });
+	target.classList.add('field-highlight');
+	window.setTimeout(() => target.classList.remove('field-highlight'), 1400);
+}
 
 const SHOP_STATUS_LABELS: Record<ShopStatus, string> = {
 	available: 'Disponible',
@@ -119,6 +133,8 @@ export function WorksPanel() {
 		return (
 			<WorkForm
 				work={mode.work}
+				catalogWorks={works}
+				redirects={redirects}
 				onBack={() => setMode({ kind: 'list' })}
 				onSaved={async (savedWork) => {
 					await loadAll();
@@ -287,10 +303,14 @@ export function WorksPanel() {
 
 function WorkForm({
 	work,
+	catalogWorks,
+	redirects,
 	onBack,
 	onSaved,
 }: {
 	work?: WorkContent;
+	catalogWorks: WorkContent[];
+	redirects: SlugRedirectEntry[];
 	onBack: () => void;
 	onSaved: (saved: WorkContent) => Promise<void>;
 }) {
@@ -301,6 +321,9 @@ function WorkForm({
 	const [descCa, setDescCa] = useState(work?.description.ca ?? '');
 	const [descEs, setDescEs] = useState(work?.description.es ?? '');
 	const [descEn, setDescEn] = useState(work?.description.en ?? '');
+	const [metaCa, setMetaCa] = useState(work?.meta.ca ?? '');
+	const [metaEs, setMetaEs] = useState(work?.meta.es ?? '');
+	const [metaEn, setMetaEn] = useState(work?.meta.en ?? '');
 	const [slugCa, setSlugCa] = useState(work?.slugs.ca ?? '');
 	const [slugEs, setSlugEs] = useState(work?.slugs.es ?? '');
 	const [slugEn, setSlugEn] = useState(work?.slugs.en ?? '');
@@ -320,6 +343,106 @@ function WorkForm({
 	const [photos, setPhotos] = useState<EditablePhoto[]>(() => (work ? fromContentImages(work.images) : []));
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
+
+	const seoReport = useMemo(() => {
+		const fallbackCa = titleCa.trim() || 'Nova peça';
+		const resolvedId = work?.id ?? (slugifyClient(slugCa || fallbackCa) || 'nova-peca');
+		const resolvedSlugCa = slugifyClient(slugCa || fallbackCa) || resolvedId;
+		const draftImages =
+			photos.length > 0
+				? photos.map((p, idx) => ({
+						file: p.existing?.file ?? `works/${resolvedId}/draft-${idx}`,
+						width: p.variants?.width ?? p.existing?.width ?? 1200,
+						height: p.variants?.height ?? p.existing?.height ?? 1200,
+						source: p.existing?.source,
+						r2Key: p.existing?.r2Key,
+						ogR2Key: p.existing?.ogR2Key,
+						alt: {
+							ca: p.alt.ca.trim() || fallbackCa,
+							es: p.alt.es.trim() || titleEs.trim() || fallbackCa,
+							en: p.alt.en.trim() || titleEn.trim() || fallbackCa,
+						},
+					}))
+				: [{ file: `works/${resolvedId}/draft-0`, width: 1200, height: 1200, alt: { ca: fallbackCa, es: fallbackCa, en: fallbackCa } }];
+
+		const draftWork: WorkContent = {
+			id: resolvedId,
+			status: work?.status ?? 'published',
+			showInGallery,
+			featuredSlot: featuredSlot || undefined,
+			slugs: {
+				ca: resolvedSlugCa,
+				es: slugifyClient(slugEs) || resolvedSlugCa,
+				en: slugifyClient(slugEn) || resolvedSlugCa,
+			},
+			title: {
+				ca: titleCa.trim() || fallbackCa,
+				es: titleEs.trim() || titleCa.trim() || fallbackCa,
+				en: titleEn.trim() || titleCa.trim() || fallbackCa,
+			},
+			description: {
+				ca: descCa.trim() || fallbackCa,
+				es: descEs.trim() || descCa.trim() || fallbackCa,
+				en: descEn.trim() || descCa.trim() || fallbackCa,
+			},
+			meta: {
+				ca: metaCa.trim() || descCa.trim().slice(0, 158),
+				es: metaEs.trim() || (descEs.trim() || descCa.trim()).slice(0, 158),
+				en: metaEn.trim() || (descEn.trim() || descCa.trim()).slice(0, 158),
+			},
+			made,
+			madeAt: madeAt.trim() || undefined,
+			category: (category || undefined) as WorkContent['category'],
+			size: (size || undefined) as WorkContent['size'],
+			images: draftImages,
+			shop: {
+				available: shopAvailable,
+				status: shopStatus,
+				price: price.trim() !== '' ? Number(price) : undefined,
+				dimensions: dimensions.trim() || undefined,
+			},
+		};
+
+		return analyzeWorkSeo({
+			work: draftWork,
+			rawFields: {
+				title: { ca: titleCa, es: titleEs, en: titleEn },
+				description: { ca: descCa, es: descEs, en: descEn },
+				meta: { ca: metaCa, es: metaEs, en: metaEn },
+			},
+			images: toAuditImages(photos),
+			catalogWorks,
+			redirects,
+			routeMode: shopAvailable ? 'shop' : 'gallery',
+		});
+	}, [
+		work,
+		titleCa,
+		titleEs,
+		titleEn,
+		descCa,
+		descEs,
+		descEn,
+		metaCa,
+		metaEs,
+		metaEn,
+		slugCa,
+		slugEs,
+		slugEn,
+		made,
+		madeAt,
+		category,
+		size,
+		showInGallery,
+		featuredSlot,
+		shopAvailable,
+		shopStatus,
+		price,
+		dimensions,
+		photos,
+		catalogWorks,
+		redirects,
+	]);
 
 	const autoFillSlug = () => {
 		if (!slugCa.trim() && titleCa.trim()) {
@@ -375,6 +498,14 @@ function WorkForm({
 					es: descEs.trim() || descCa.trim(),
 					en: descEn.trim() || descCa.trim(),
 				},
+				meta:
+					metaCa.trim() || metaEs.trim() || metaEn.trim()
+						? {
+								ca: metaCa.trim(),
+								es: metaEs.trim(),
+								en: metaEn.trim(),
+							}
+						: undefined,
 				slugs: {
 					ca: slugifyClient(slugCa || titleCa),
 					es: slugifyClient(slugEs || slugCa || titleCa),
@@ -441,29 +572,33 @@ function WorkForm({
 						<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>Textos principals (Català)</h2>
 						<label className="field">
 							<span className="field-label">Títol (CA)</span>
-							<input value={titleCa} onChange={(e) => setTitleCa(e.target.value)} onBlur={autoFillSlug} required />
+							<input data-field-key="title.ca" value={titleCa} onChange={(e) => setTitleCa(e.target.value)} onBlur={autoFillSlug} required />
 						</label>
 						<label className="field">
 							<span className="field-label">Descripció (CA)</span>
-							<textarea rows={4} value={descCa} onChange={(e) => setDescCa(e.target.value)} required />
+							<textarea data-field-key="description.ca" rows={4} value={descCa} onChange={(e) => setDescCa(e.target.value)} required />
+						</label>
+						<label className="field">
+							<span className="field-label">Meta descripció SEO (CA)</span>
+							<input data-field-key="meta.ca" value={metaCa} onChange={(e) => setMetaCa(e.target.value)} placeholder="Opcional · Si es deixa buit, es resumeix de la descripció" />
 						</label>
 						<div className="grid-3">
 							<label className="field">
 								<span className="field-label">Slug URL (CA)</span>
-								<input value={slugCa} onChange={(e) => setSlugCa(e.target.value)} placeholder="gerro-nou" />
+								<input data-field-key="slug.ca" value={slugCa} onChange={(e) => setSlugCa(e.target.value)} placeholder="gerro-nou" />
 							</label>
 							<label className="field">
 								<span className="field-label">Slug URL (ES)</span>
-								<input value={slugEs} onChange={(e) => setSlugEs(e.target.value)} placeholder="Opcional" />
+								<input data-field-key="slug.es" value={slugEs} onChange={(e) => setSlugEs(e.target.value)} placeholder="Opcional" />
 							</label>
 							<label className="field">
 								<span className="field-label">Slug URL (EN)</span>
-								<input value={slugEn} onChange={(e) => setSlugEn(e.target.value)} placeholder="Opcional" />
+								<input data-field-key="slug.en" value={slugEn} onChange={(e) => setSlugEn(e.target.value)} placeholder="Opcional" />
 							</label>
 						</div>
 					</section>
 
-					<section className="admin-card stack-md">
+					<section className="admin-card stack-md" data-field-key="photos">
 						<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>Fotografies</h2>
 						<ImageManager photos={photos} onChange={setPhotos} />
 					</section>
@@ -473,21 +608,31 @@ function WorkForm({
 						<div className="grid-2">
 							<label className="field">
 								<span className="field-label">Títol (ES)</span>
-								<input value={titleEs} onChange={(e) => setTitleEs(e.target.value)} />
+								<input data-field-key="title.es" value={titleEs} onChange={(e) => setTitleEs(e.target.value)} />
 							</label>
 							<label className="field">
 								<span className="field-label">Títol (EN)</span>
-								<input value={titleEn} onChange={(e) => setTitleEn(e.target.value)} />
+								<input data-field-key="title.en" value={titleEn} onChange={(e) => setTitleEn(e.target.value)} />
 							</label>
 						</div>
 						<label className="field">
 							<span className="field-label">Descripció (ES)</span>
-							<textarea rows={3} value={descEs} onChange={(e) => setDescEs(e.target.value)} />
+							<textarea data-field-key="description.es" rows={3} value={descEs} onChange={(e) => setDescEs(e.target.value)} />
 						</label>
 						<label className="field">
 							<span className="field-label">Descripció (EN)</span>
-							<textarea rows={3} value={descEn} onChange={(e) => setDescEn(e.target.value)} />
+							<textarea data-field-key="description.en" rows={3} value={descEn} onChange={(e) => setDescEn(e.target.value)} />
 						</label>
+						<div className="grid-2">
+							<label className="field">
+								<span className="field-label">Meta descripció SEO (ES)</span>
+								<input data-field-key="meta.es" value={metaEs} onChange={(e) => setMetaEs(e.target.value)} placeholder="Opcional" />
+							</label>
+							<label className="field">
+								<span className="field-label">Meta descripció SEO (EN)</span>
+								<input data-field-key="meta.en" value={metaEn} onChange={(e) => setMetaEn(e.target.value)} placeholder="Opcional" />
+							</label>
+						</div>
 						<div className="grid-3">
 							<label className="field">
 								<span className="field-label">Etiquetes (CA)</span>
@@ -572,6 +717,12 @@ function WorkForm({
 							<input value={dimensions} onChange={(e) => setDimensions(e.target.value)} placeholder="Ø 12 · 20 cm" />
 						</label>
 					</section>
+
+					<SeoAuditPanel
+						report={seoReport}
+						previewImageUrl={photos[0]?.previewUrl}
+						onFocusField={focusFieldByKey}
+					/>
 
 					{isEdit && work && (
 						<RevisionHistory

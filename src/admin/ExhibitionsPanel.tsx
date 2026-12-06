@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { ContentLifecycleStatus, ExhibitionContent } from '@/lib/content';
 import {
 	createExhibition,
@@ -11,6 +11,20 @@ import {
 import { finalizePhotosForSave, fromContentImages, ImageManager, type EditablePhoto } from './ImageManager';
 import { slugifyClient } from './media-processor';
 import { RevisionHistory } from './RevisionList';
+import { analyzeExhibitionSeo, toAuditImages } from './seo-analyzer';
+import { SeoAuditPanel } from './SeoAuditPanel';
+
+function focusFieldByKey(fieldKey: string) {
+	const target = document.querySelector<HTMLElement>(`[data-field-key="${CSS.escape(fieldKey)}"]`);
+	if (!target) return;
+	target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+	const focusable = target.matches('input, textarea, select, button')
+		? target
+		: target.querySelector<HTMLElement>('input, textarea, select, button');
+	focusable?.focus({ preventScroll: true });
+	target.classList.add('field-highlight');
+	window.setTimeout(() => target.classList.remove('field-highlight'), 1400);
+}
 
 const STATUS_LABELS: Record<ContentLifecycleStatus, string> = {
 	published: 'Publicada',
@@ -59,6 +73,7 @@ export function ExhibitionsPanel() {
 		return (
 			<ExhibitionForm
 				exhibition={editing.item}
+				catalogExhibitions={items}
 				onBack={() => setEditing({ open: false })}
 				onSaved={async (saved) => {
 					await load();
@@ -134,10 +149,12 @@ export function ExhibitionsPanel() {
 
 function ExhibitionForm({
 	exhibition,
+	catalogExhibitions,
 	onBack,
 	onSaved,
 }: {
 	exhibition?: ExhibitionContent;
+	catalogExhibitions: ExhibitionContent[];
 	onBack: () => void;
 	onSaved: (saved: ExhibitionContent) => Promise<void>;
 }) {
@@ -153,9 +170,89 @@ function ExhibitionForm({
 	const [descCa, setDescCa] = useState(exhibition?.description.ca ?? '');
 	const [descEs, setDescEs] = useState(exhibition?.description.es ?? '');
 	const [descEn, setDescEn] = useState(exhibition?.description.en ?? '');
+	const [metaCa, setMetaCa] = useState(exhibition?.meta.ca ?? '');
+	const [metaEs, setMetaEs] = useState(exhibition?.meta.es ?? '');
+	const [metaEn, setMetaEn] = useState(exhibition?.meta.en ?? '');
 	const [photos, setPhotos] = useState<EditablePhoto[]>(() => (exhibition ? fromContentImages(exhibition.images) : []));
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
+
+	const seoReport = useMemo(() => {
+		const fallbackTitle = titleCa.trim() || 'Nova exposició';
+		const resolvedSlug = exhibition?.slug ?? (slugifyClient(slug || fallbackTitle) || 'nova-exposicio');
+		const draftImages =
+			photos.length > 0
+				? photos.map((p, idx) => ({
+						file: p.existing?.file ?? `exhibitions/${resolvedSlug}-${idx}`,
+						width: p.variants?.width ?? p.existing?.width ?? 1200,
+						height: p.variants?.height ?? p.existing?.height ?? 800,
+						source: p.existing?.source,
+						r2Key: p.existing?.r2Key,
+						ogR2Key: p.existing?.ogR2Key,
+						alt: {
+							ca: p.alt.ca.trim() || fallbackTitle,
+							es: p.alt.es.trim() || titleEs.trim() || fallbackTitle,
+							en: p.alt.en.trim() || titleEn.trim() || fallbackTitle,
+						},
+					}))
+				: [{ file: `exhibitions/${resolvedSlug}-0`, width: 1200, height: 800, alt: { ca: fallbackTitle, es: fallbackTitle, en: fallbackTitle } }];
+
+		const draftEx: ExhibitionContent = {
+			slug: resolvedSlug,
+			status: exhibition?.status ?? 'published',
+			url: url.trim() || undefined,
+			venue: {
+				ca: venueCa.trim() || 'Barcelona',
+				es: venueEs.trim() || venueCa.trim() || 'Barcelona',
+				en: venueEn.trim() || venueCa.trim() || 'Barcelona',
+			},
+			title: {
+				ca: fallbackTitle,
+				es: titleEs.trim() || fallbackTitle,
+				en: titleEn.trim() || fallbackTitle,
+			},
+			description: {
+				ca: descCa.trim() || fallbackTitle,
+				es: descEs.trim() || descCa.trim() || fallbackTitle,
+				en: descEn.trim() || descCa.trim() || fallbackTitle,
+			},
+			meta: {
+				ca: metaCa.trim() || descCa.trim().slice(0, 158),
+				es: metaEs.trim() || (descEs.trim() || descCa.trim()).slice(0, 158),
+				en: metaEn.trim() || (descEn.trim() || descCa.trim()).slice(0, 158),
+			},
+			images: draftImages,
+		};
+
+		return analyzeExhibitionSeo({
+			exhibition: draftEx,
+			rawFields: {
+				title: { ca: titleCa, es: titleEs, en: titleEn },
+				description: { ca: descCa, es: descEs, en: descEn },
+				meta: { ca: metaCa, es: metaEs, en: metaEn },
+			},
+			images: toAuditImages(photos),
+			catalogExhibitions,
+		});
+	}, [
+		exhibition,
+		slug,
+		url,
+		venueCa,
+		venueEs,
+		venueEn,
+		titleCa,
+		titleEs,
+		titleEn,
+		descCa,
+		descEs,
+		descEn,
+		metaCa,
+		metaEs,
+		metaEn,
+		photos,
+		catalogExhibitions,
+	]);
 
 	const submitWithStatus = async (status: ContentLifecycleStatus) => {
 		setError('');
@@ -196,6 +293,14 @@ function ExhibitionForm({
 					es: descEs.trim() || descCa.trim(),
 					en: descEn.trim() || descCa.trim(),
 				},
+				meta:
+					metaCa.trim() || metaEs.trim() || metaEn.trim()
+						? {
+								ca: metaCa.trim(),
+								es: metaEs.trim(),
+								en: metaEn.trim(),
+							}
+						: undefined,
 				images,
 			};
 			const saved = isEdit && exhibition ? await updateExhibition(exhibition.slug, payload) : await createExhibition(payload);
@@ -232,17 +337,17 @@ function ExhibitionForm({
 						<div className="grid-2">
 							<label className="field">
 								<span className="field-label">Títol (CA)</span>
-								<input value={titleCa} onChange={(e) => setTitleCa(e.target.value)} onBlur={() => { if (!slug.trim() && titleCa.trim()) setSlug(slugifyClient(titleCa)); }} required />
+								<input data-field-key="title.ca" value={titleCa} onChange={(e) => setTitleCa(e.target.value)} onBlur={() => { if (!slug.trim() && titleCa.trim()) setSlug(slugifyClient(titleCa)); }} required />
 							</label>
 							<label className="field">
 								<span className="field-label">Lloc (CA)</span>
-								<input value={venueCa} onChange={(e) => setVenueCa(e.target.value)} required />
+								<input data-field-key="venue.ca" value={venueCa} onChange={(e) => setVenueCa(e.target.value)} required />
 							</label>
 						</div>
 						<div className="grid-2">
 							<label className="field">
 								<span className="field-label">Slug URL</span>
-								<input value={slug} onChange={(e) => setSlug(e.target.value)} disabled={isEdit} required />
+								<input data-field-key="slug.ca" value={slug} onChange={(e) => setSlug(e.target.value)} disabled={isEdit} required />
 							</label>
 							<label className="field">
 								<span className="field-label">Web externa (opcional)</span>
@@ -251,11 +356,15 @@ function ExhibitionForm({
 						</div>
 						<label className="field">
 							<span className="field-label">Descripció (CA)</span>
-							<textarea rows={4} value={descCa} onChange={(e) => setDescCa(e.target.value)} required />
+							<textarea data-field-key="description.ca" rows={4} value={descCa} onChange={(e) => setDescCa(e.target.value)} required />
+						</label>
+						<label className="field">
+							<span className="field-label">Meta descripció SEO (CA)</span>
+							<input data-field-key="meta.ca" value={metaCa} onChange={(e) => setMetaCa(e.target.value)} placeholder="Opcional · Si es deixa buit, es resumeix de la descripció" />
 						</label>
 					</section>
 
-					<section className="admin-card stack-md">
+					<section className="admin-card stack-md" data-field-key="photos">
 						<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>Fotografies</h2>
 						<ImageManager photos={photos} onChange={setPhotos} />
 					</section>
@@ -263,17 +372,26 @@ function ExhibitionForm({
 					<section className="admin-card stack-md">
 						<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>Traduccions (ES / EN)</h2>
 						<div className="grid-2">
-							<label className="field"><span className="field-label">Títol (ES)</span><input value={titleEs} onChange={(e) => setTitleEs(e.target.value)} /></label>
-							<label className="field"><span className="field-label">Títol (EN)</span><input value={titleEn} onChange={(e) => setTitleEn(e.target.value)} /></label>
+							<label className="field"><span className="field-label">Títol (ES)</span><input data-field-key="title.es" value={titleEs} onChange={(e) => setTitleEs(e.target.value)} /></label>
+							<label className="field"><span className="field-label">Títol (EN)</span><input data-field-key="title.en" value={titleEn} onChange={(e) => setTitleEn(e.target.value)} /></label>
 							<label className="field"><span className="field-label">Lloc (ES)</span><input value={venueEs} onChange={(e) => setVenueEs(e.target.value)} /></label>
 							<label className="field"><span className="field-label">Lloc (EN)</span><input value={venueEn} onChange={(e) => setVenueEn(e.target.value)} /></label>
 						</div>
-						<label className="field"><span className="field-label">Descripció (ES)</span><textarea rows={3} value={descEs} onChange={(e) => setDescEs(e.target.value)} /></label>
-						<label className="field"><span className="field-label">Descripció (EN)</span><textarea rows={3} value={descEn} onChange={(e) => setDescEn(e.target.value)} /></label>
+						<label className="field"><span className="field-label">Descripció (ES)</span><textarea data-field-key="description.es" rows={3} value={descEs} onChange={(e) => setDescEs(e.target.value)} /></label>
+						<label className="field"><span className="field-label">Descripció (EN)</span><textarea data-field-key="description.en" rows={3} value={descEn} onChange={(e) => setDescEn(e.target.value)} /></label>
+						<div className="grid-2">
+							<label className="field"><span className="field-label">Meta descripció SEO (ES)</span><input data-field-key="meta.es" value={metaEs} onChange={(e) => setMetaEs(e.target.value)} placeholder="Opcional" /></label>
+							<label className="field"><span className="field-label">Meta descripció SEO (EN)</span><input data-field-key="meta.en" value={metaEn} onChange={(e) => setMetaEn(e.target.value)} placeholder="Opcional" /></label>
+						</div>
 					</section>
 				</div>
 
 				<aside className="stack-lg">
+					<SeoAuditPanel
+						report={seoReport}
+						previewImageUrl={photos[0]?.previewUrl}
+						onFocusField={focusFieldByKey}
+					/>
 					{isEdit && exhibition && (
 						<RevisionHistory
 							entityType="exhibition"

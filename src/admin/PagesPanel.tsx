@@ -1,8 +1,31 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { AboutContent, CookiesContent, HomeContent, LegalContent, StudioSettings } from '@/lib/content';
 import type { Locale } from '@/i18n';
 import { listPages, savePage, type AdminPageKey, type EditorialPagesMap } from './api';
 import { RevisionHistory } from './RevisionList';
+import { analyzeEditorialPageSeo } from './seo-analyzer';
+import { SeoAuditPanel } from './SeoAuditPanel';
+
+function focusPageField(fieldKey: string, switchLocale: (code: Locale) => void) {
+	const match = /\.(ca|es|en)$/.exec(fieldKey);
+	const baseKey = match ? fieldKey.slice(0, -3) : fieldKey;
+	if (match) {
+		switchLocale(match[1] as Locale);
+	}
+	window.requestAnimationFrame(() => {
+		const target = document.querySelector<HTMLElement>(
+			`[data-field-key="${CSS.escape(baseKey)}"], [data-field-key="${CSS.escape(fieldKey)}"]`,
+		);
+		if (!target) return;
+		target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		const focusable = target.matches('input, textarea, select')
+			? target
+			: target.querySelector<HTMLElement>('input, textarea, select');
+		focusable?.focus({ preventScroll: true });
+		target.classList.add('field-highlight');
+		window.setTimeout(() => target.classList.remove('field-highlight'), 1400);
+	});
+}
 
 const PAGE_LABELS: Record<AdminPageKey, string> = {
 	home: 'Portada i seccions',
@@ -50,6 +73,18 @@ export function PagesPanel() {
 		setBanner(null);
 		if (pages[key]?.content) setDraft(clone(pages[key].content));
 	};
+
+	const seoReport = useMemo(() => {
+		if (!draft || selectedKey === 'studio') return null;
+		return analyzeEditorialPageSeo({
+			pageKey: selectedKey,
+			draftContent: draft as
+				| Record<Locale, HomeContent>
+				| Record<Locale, AboutContent>
+				| Record<Locale, LegalContent>
+				| Record<Locale, CookiesContent>,
+		});
+	}, [draft, selectedKey]);
 
 	const handleSave = async (event: React.FormEvent) => {
 		event.preventDefault();
@@ -151,6 +186,12 @@ export function PagesPanel() {
 					</form>
 
 					<aside className="stack-lg">
+						{seoReport && (
+							<SeoAuditPanel
+								report={seoReport}
+								onFocusField={(key) => focusPageField(key, setLocale)}
+							/>
+						)}
 						<RevisionHistory
 							key={selectedKey}
 							entityType="page"
@@ -173,15 +214,17 @@ function TextField({
 	onChange,
 	multiline = false,
 	type = 'text',
+	fieldKey,
 }: {
 	label: string;
 	value: string;
 	onChange: (value: string) => void;
 	multiline?: boolean;
 	type?: string;
+	fieldKey?: string;
 }) {
 	return (
-		<label className="field">
+		<label className="field" data-field-key={fieldKey}>
 			<span className="field-label">{label}</span>
 			{multiline ? (
 				<textarea rows={3} value={value} onChange={(e) => onChange(e.target.value)} />
@@ -228,11 +271,11 @@ function HomeFields({ value, onChange }: { value: HomeContent; onChange: (next: 
 	return (
 		<div className="stack-md">
 			<div className="grid-2">
-				<TextField label="Subtítol superior (eyebrow)" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
-				<TextField label="Botó principal" value={value.exploreCta} onChange={(exploreCta) => onChange({ ...value, exploreCta })} />
+				<TextField fieldKey="eyebrow" label="Subtítol superior (eyebrow)" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
+				<TextField fieldKey="exploreCta" label="Botó principal" value={value.exploreCta} onChange={(exploreCta) => onChange({ ...value, exploreCta })} />
 			</div>
-			<TextField label="Títol de portada (salt de línia opcional)" multiline value={value.title} onChange={(title) => onChange({ ...value, title })} />
-			<TextField label="Descripció de portada" multiline value={value.description} onChange={(description) => onChange({ ...value, description })} />
+			<TextField fieldKey="title" label="Títol de portada (salt de línia opcional)" multiline value={value.title} onChange={(title) => onChange({ ...value, title })} />
+			<TextField fieldKey="description" label="Descripció de portada" multiline value={value.description} onChange={(description) => onChange({ ...value, description })} />
 			<div className="grid-2">
 				<TextField label="Títol Galeria" value={value.galleryTitle} onChange={(galleryTitle) => onChange({ ...value, galleryTitle })} />
 				<TextField label="Descripció Galeria" value={value.galleryDescription} onChange={(galleryDescription) => onChange({ ...value, galleryDescription })} />
@@ -252,10 +295,10 @@ function AboutFields({ value, onChange }: { value: AboutContent; onChange: (next
 	return (
 		<div className="stack-md">
 			<div className="grid-2">
-				<TextField label="Etiqueta (eyebrow)" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
-				<TextField label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
+				<TextField fieldKey="eyebrow" label="Etiqueta (eyebrow)" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
+				<TextField fieldKey="title" label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
 			</div>
-			<TextField label="Introducció (lead)" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
+			<TextField fieldKey="lead" label="Introducció (lead)" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
 			{(['s1', 's4', 's5'] as const).map((k) => (
 				<div key={k} className="grid-2">
 					<TextField label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
@@ -281,11 +324,11 @@ function LegalFields({ value, onChange }: { value: LegalContent; onChange: (next
 	return (
 		<div className="stack-md">
 			<div className="grid-3">
-				<TextField label="Etiqueta" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
-				<TextField label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
-				<TextField label="Data d’actualització" value={value.updated} onChange={(updated) => onChange({ ...value, updated })} />
+				<TextField fieldKey="eyebrow" label="Etiqueta" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
+				<TextField fieldKey="title" label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
+				<TextField fieldKey="updated" label="Data d’actualització" value={value.updated} onChange={(updated) => onChange({ ...value, updated })} />
 			</div>
-			<TextField label="Introducció" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
+			<TextField fieldKey="lead" label="Introducció" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
 			{(['s2', 's3', 's5', 's6'] as const).map((k) => (
 				<div key={k} className="stack-sm">
 					<TextField label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
@@ -305,11 +348,11 @@ function CookiesFields({ value, onChange }: { value: CookiesContent; onChange: (
 	return (
 		<div className="stack-md">
 			<div className="grid-3">
-				<TextField label="Etiqueta" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
-				<TextField label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
-				<TextField label="Data d’actualització" value={value.updated} onChange={(updated) => onChange({ ...value, updated })} />
+				<TextField fieldKey="eyebrow" label="Etiqueta" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
+				<TextField fieldKey="title" label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
+				<TextField fieldKey="updated" label="Data d’actualització" value={value.updated} onChange={(updated) => onChange({ ...value, updated })} />
 			</div>
-			<TextField label="Introducció" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
+			<TextField fieldKey="lead" label="Introducció" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
 			{(['s1', 's2', 's3', 's4', 's5'] as const).map((k) => (
 				<div key={k} className="stack-sm">
 					<TextField label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
