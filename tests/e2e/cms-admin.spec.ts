@@ -90,6 +90,7 @@ test('full CMS admin workflow publishes to public SSR HTML, OG JPEG, 301 redirec
 	await page.getByLabel('Correu').fill('zara@nautilusceramica.com');
 	await page.getByLabel('Contrasenya').fill('nautilus-test-pass-2026');
 	await page.getByRole('button', { name: 'Entrar al taller' }).click();
+	await page.getByRole('button', { name: 'Backoffice' }).click();
 	await expect(page.getByRole('heading', { name: 'Obra i Botiga' })).toBeVisible();
 
 	const hasOverflowInitial = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
@@ -212,6 +213,7 @@ test('multi-resolution responsive pipeline respects EXIF orientation, prevents u
 		await p.getByLabel('Correu').fill('zara@nautilusceramica.com');
 		await p.getByLabel('Contrasenya').fill('nautilus-test-pass-2026');
 		await p.getByRole('button', { name: 'Entrar al taller' }).click();
+		await p.getByRole('button', { name: 'Backoffice' }).click();
 		await expect(p.getByRole('heading', { name: 'Obra i Botiga' })).toBeVisible();
 	};
 
@@ -342,6 +344,7 @@ test('SEO analyzer audits real SSR JSON-LD and cross-locale parity while preserv
 	await page.getByLabel('Correu').fill('zara@nautilusceramica.com');
 	await page.getByLabel('Contrasenya').fill('nautilus-test-pass-2026');
 	await page.getByRole('button', { name: 'Entrar al taller' }).click();
+	await page.getByRole('button', { name: 'Backoffice' }).click();
 	await expect(page.getByRole('heading', { name: 'Obra i Botiga' })).toBeVisible();
 
 	await page.getByRole('button', { name: '+ Nova peça' }).click();
@@ -404,6 +407,7 @@ test('trilingual spellcheck enforces field lang attributes, catches Catalan/Span
 	await page.getByLabel('Correu').fill('zara@nautilusceramica.com');
 	await page.getByLabel('Contrasenya').fill('nautilus-test-pass-2026');
 	await page.getByRole('button', { name: 'Entrar al taller' }).click();
+	await page.getByRole('button', { name: 'Backoffice' }).click();
 	await expect(page.getByRole('heading', { name: 'Obra i Botiga' })).toBeVisible();
 
 	await page.getByRole('button', { name: '+ Nova peça' }).click();
@@ -443,6 +447,7 @@ test('trilingual spellcheck enforces field lang attributes, catches Catalan/Span
 	await expect(dictCard).toContainText('EsmaltNautilus');
 
 	await page.reload();
+	await page.getByRole('button', { name: 'Backoffice' }).click();
 	await page.getByRole('tab', { name: 'Textos i Estudi' }).click();
 	await page.getByRole('button', { name: 'Estudi i botiga' }).click();
 	await expect(page.getByRole('region', { name: 'Diccionari del taller' })).toContainText('EsmaltNautilus');
@@ -461,6 +466,7 @@ test('unified live preview iframe renders real public components across viewport
 	await page.getByLabel('Correu').fill('zara@nautilusceramica.com');
 	await page.getByLabel('Contrasenya').fill('nautilus-test-pass-2026');
 	await page.getByRole('button', { name: 'Entrar al taller' }).click();
+	await page.getByRole('button', { name: 'Backoffice' }).click();
 	await expect(page.getByRole('heading', { name: 'Obra i Botiga' })).toBeVisible();
 
 	// 1. Draft work updates live in real preview iframe without leaking to public site

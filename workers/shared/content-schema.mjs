@@ -97,8 +97,9 @@ function tagText(value) {
 		.join(', ');
 }
 
-function validateImages(rawImages, title, prefixPath) {
+function validateImages(rawImages, title, prefixPath, { allowEmpty = false } = {}) {
 	if (!Array.isArray(rawImages) || rawImages.length === 0) {
+		if (allowEmpty) return [];
 		failValidation('Cal almenys una fotografia.');
 	}
 	return rawImages.map((raw, index) => {
@@ -313,7 +314,7 @@ export function validateWorkPayload(payload, { isCreate = false } = {}) {
 	const stripePriceId = cleanString(shopRaw.stripePriceId);
 	if (stripePriceId) shop.stripePriceId = stripePriceId;
 
-	const images = validateImages(payload.images, title, 'work.images');
+	const images = validateImages(payload.images, title, 'work.images', { allowEmpty: status === 'draft' });
 
 	return {
 		id,
@@ -363,7 +364,7 @@ export function validateExhibitionPayload(payload, { isCreate = false } = {}) {
 		meta[locale] = cleanString(payload.meta?.[locale]) || truncateMeta(description[locale]);
 	}
 	const url = validateHttpUrl(payload.url, 'exhibition.url', { required: false });
-	const images = validateImages(payload.images, title, 'exhibition.images');
+	const images = validateImages(payload.images, title, 'exhibition.images', { allowEmpty: status === 'draft' });
 
 	return { slug, status, url, venue, title, description, meta, images };
 }

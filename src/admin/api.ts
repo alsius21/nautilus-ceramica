@@ -50,11 +50,11 @@ export type SlugRedirectEntry = {
 };
 
 export type EditorialPagesMap = {
-	home?: { content: Record<Locale, HomeContent>; updatedAt: string };
-	about?: { content: Record<Locale, AboutContent>; updatedAt: string };
-	legal?: { content: Record<Locale, LegalContent>; updatedAt: string };
-	cookies?: { content: Record<Locale, CookiesContent>; updatedAt: string };
-	studio?: { content: StudioSettings; updatedAt: string };
+	home?: { content: Record<Locale, HomeContent>; updatedAt: string; draft?: Record<Locale, HomeContent> | null; draftUpdatedAt?: string | null };
+	about?: { content: Record<Locale, AboutContent>; updatedAt: string; draft?: Record<Locale, AboutContent> | null; draftUpdatedAt?: string | null };
+	legal?: { content: Record<Locale, LegalContent>; updatedAt: string; draft?: Record<Locale, LegalContent> | null; draftUpdatedAt?: string | null };
+	cookies?: { content: Record<Locale, CookiesContent>; updatedAt: string; draft?: Record<Locale, CookiesContent> | null; draftUpdatedAt?: string | null };
+	studio?: { content: StudioSettings; updatedAt: string; draft?: StudioSettings | null; draftUpdatedAt?: string | null };
 };
 
 export type InquiryEmailLog = {
@@ -278,6 +278,23 @@ export async function savePage(pageKey: AdminPageKey, content: unknown): Promise
 	await requestJson(`/api/admin/pages/${encodeURIComponent(pageKey)}`, {
 		method: 'PUT',
 		body: JSON.stringify({ content }),
+	});
+}
+
+export async function savePageDraft(pageKey: AdminPageKey, content: unknown): Promise<{ pageKey: AdminPageKey; draft: unknown; draftUpdatedAt: string }> {
+	const data = await requestJson<{ page: { pageKey: AdminPageKey; draft: unknown; draftUpdatedAt: string } }>(
+		`/api/admin/pages/${encodeURIComponent(pageKey)}/draft`,
+		{
+			method: 'PUT',
+			body: JSON.stringify({ content }),
+		},
+	);
+	return data.page;
+}
+
+export async function discardPageDraft(pageKey: AdminPageKey): Promise<void> {
+	await requestJson(`/api/admin/pages/${encodeURIComponent(pageKey)}/draft`, {
+		method: 'DELETE',
 	});
 }
 

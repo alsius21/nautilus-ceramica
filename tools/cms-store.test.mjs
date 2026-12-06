@@ -15,6 +15,8 @@ import {
 	resolveSlugRedirect,
 	revertRevision,
 	saveEditorialPage,
+	saveEditorialPageDraft,
+	discardEditorialPageDraft,
 	setWorkStatus,
 	upsertExhibition,
 	upsertWork,
@@ -221,6 +223,90 @@ test('exhibitions can be created, updated and hidden as draft', async () => {
 		assert.equal(snap.exhibitions.some((e) => e.slug === 'mostra-tardor'), true);
 		const all = await listExhibitionsAdmin(db);
 		assert.equal(all.length, 2);
+	} finally {
+		db.close();
+	}
+});
+
+test('editorial drafts and zero-image entity drafts stay completely isolated from public snapshot', async () => {
+	const db = await createMigratedTestDb(root);
+	try {
+		const initialPages = await listEditorialPagesAdmin(db);
+		const origHome = initialPages.home.content;
+
+		await saveEditorialPageDraft(db, 'home', {
+			...origHome,
+			ca: { ...origHome.ca, eyebrow: 'Esborrany Privat' },
+		});
+
+		const afterDraftPages = await listEditorialPagesAdmin(db);
+		assert.equal(afterDraftPages.home.draft.ca.eyebrow, 'Esborrany Privat');
+		assert.equal(afterDraftPages.home.content.ca.eyebrow, origHome.ca.eyebrow);
+
+		let publicSnap = await loadPublicSnapshot(db);
+		assert.equal(publicSnap.home.ca.eyebrow, origHome.ca.eyebrow);
+
+		await discardEditorialPageDraft(db, 'home');
+		const afterDiscard = await listEditorialPagesAdmin(db);
+		assert.equal(afterDiscard.home.draft, null);
+
+		await saveEditorialPageDraft(db, 'home', {
+			...origHome,
+			ca: { ...origHome.ca, eyebrow: 'Esborrany Per Publicar' },
+		});
+		await saveEditorialPage(
+			db,
+			'home',
+			{ ...origHome, ca: { ...origHome.ca, eyebrow: 'Publicat Definitiu' } },
+			'zara@nautilusceramica.com',
+		);
+		const afterPublish = await listEditorialPagesAdmin(db);
+		assert.equal(afterPublish.home.draft, null);
+		publicSnap = await loadPublicSnapshot(db);
+		assert.equal(publicSnap.home.ca.eyebrow, 'Publicat Definitiu');
+
+		// 0-image draft work & exhibition succeed in draft and fail with 400 if published
+		const emptyDraftWork = await upsertWork(
+			db,
+			{
+				title: { ca: 'Obra Sense Fotos' },
+				description: { ca: 'Text inicial.' },
+				status: 'draft',
+				made: 'hoji',
+				images: [],
+				shop: { available: false, status: 'sold' },
+			},
+			'zara@nautilusceramica.com',
+			{ isCreate: true },
+		);
+		assert.equal(emptyDraftWork.images.length, 0);
+		assert.equal((await loadPublicSnapshot(db)).works.some((w) => w.id === emptyDraftWork.id), false);
+
+		await assert.rejects(
+			() => upsertWork(db, { ...emptyDraftWork, status: 'published' }, 'zara@nautilusceramica.com'),
+			(err) => err instanceof SchemaError && err.status === 400,
+		);
+
+		const emptyDraftEx = await upsertExhibition(
+			db,
+			{
+				slug: 'expo-sense-fotos',
+				status: 'draft',
+				venue: { ca: 'Girona' },
+				title: { ca: 'Expo Sense Fotos' },
+				description: { ca: 'Descripció.' },
+				images: [],
+			},
+			'zara@nautilusceramica.com',
+			{ isCreate: true },
+		);
+		assert.equal(emptyDraftEx.images.length, 0);
+		assert.equal((await loadPublicSnapshot(db)).exhibitions.some((e) => e.slug === emptyDraftEx.slug), false);
+
+		await assert.rejects(
+			() => upsertExhibition(db, { ...emptyDraftEx, status: 'published' }, 'zara@nautilusceramica.com'),
+			(err) => err instanceof SchemaError && err.status === 400,
+		);
 	} finally {
 		db.close();
 	}

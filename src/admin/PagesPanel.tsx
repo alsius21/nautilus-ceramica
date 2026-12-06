@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { AboutContent, CookiesContent, HomeContent, LegalContent, SiteSnapshot, StudioSettings } from '@/lib/content';
 import type { Locale } from '@/i18n';
-import { listPages, savePage, type AdminPageKey, type EditorialPagesMap } from './api';
+import { discardPageDraft, listPages, savePage, savePageDraft, type AdminPageKey, type EditorialPagesMap } from './api';
 import { LivePreviewPane, type PreviewRouteOption } from './LivePreviewPane';
 import { RevisionHistory } from './RevisionList';
 import { analyzeEditorialPageSeo } from './seo-analyzer';
@@ -130,6 +130,35 @@ export function PagesPanel() {
 		focusPageField(fieldKey, setLocale);
 	};
 
+	const handleSaveDraft = async () => {
+		if (!draft) return;
+		setSaving(true);
+		setBanner(null);
+		try {
+			await savePageDraft(selectedKey, draft);
+			await load(selectedKey);
+			setBanner({ text: `Esborrany de «${PAGE_LABELS[selectedKey]}» desat.`, tone: 'ok' });
+		} catch (err) {
+			setBanner({ text: err instanceof Error ? err.message : 'Error desant l’esborrany.', tone: 'error' });
+		} finally {
+			setSaving(false);
+		}
+	};
+
+	const handleDiscardDraft = async () => {
+		setSaving(true);
+		setBanner(null);
+		try {
+			await discardPageDraft(selectedKey);
+			await load(selectedKey);
+			setBanner({ text: `Esborrany de «${PAGE_LABELS[selectedKey]}» descartat.`, tone: 'ok' });
+		} catch (err) {
+			setBanner({ text: err instanceof Error ? err.message : 'Error descartant l’esborrany.', tone: 'error' });
+		} finally {
+			setSaving(false);
+		}
+	};
+
 	const handleSave = async (event: React.FormEvent) => {
 		event.preventDefault();
 		if (!draft) return;
@@ -169,6 +198,29 @@ export function PagesPanel() {
 			</div>
 
 			{banner && <p className="status-banner" data-tone={banner.tone} role="status">{banner.text}</p>}
+
+			{pages[selectedKey]?.draft && (
+				<div className="status-banner" data-tone="warn" role="status" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+					<span>Hi ha un esborrany desat des de l’editor visual sense publicar.</span>
+					<div className="admin-actions-bar">
+						<button
+							type="button"
+							className="btn"
+							onClick={() => {
+								if (pages[selectedKey]?.draft) {
+									setDraft(clone(pages[selectedKey]!.draft));
+									setBanner({ text: 'Esborrany carregat al formulari.', tone: 'ok' });
+								}
+							}}
+						>
+							Carregar esborrany
+						</button>
+						<button type="button" className="btn btn-quiet" disabled={saving} onClick={() => void handleDiscardDraft()}>
+							Descartar esborrany
+						</button>
+					</div>
+				</div>
+			)}
 
 			{loading || !draft ? (
 				<p className="field-hint">Carregant contingut…</p>
@@ -248,6 +300,9 @@ export function PagesPanel() {
 									)}
 
 									<div className="admin-actions-bar" style={{ justifyContent: 'flex-end' }}>
+										<button type="button" className="btn" disabled={saving} onClick={() => void handleSaveDraft()}>
+											Desar esborrany
+										</button>
 										<button type="submit" className="btn btn-primary" disabled={saving}>
 											{saving ? 'Desant…' : 'Publicar canvis'}
 										</button>

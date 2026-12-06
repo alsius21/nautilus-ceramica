@@ -2,6 +2,7 @@ import {
 	addDictionaryTerm,
 	deleteDictionaryTerm,
 	deleteRedirect,
+	discardEditorialPageDraft,
 	getExhibitionAdmin,
 	getWorkAdmin,
 	listDictionaryTerms,
@@ -14,6 +15,7 @@ import {
 	reorderWorks,
 	revertRevision,
 	saveEditorialPage,
+	saveEditorialPageDraft,
 	setExhibitionStatus,
 	setWorkStatus,
 	upsertExhibition,
@@ -331,6 +333,16 @@ export async function handleAdminRequest(request, env = {}, deps = {}) {
 		// Editorial pages
 		if (pathname === '/api/admin/pages' && method === 'GET') {
 			return finalize(json({ ok: true, pages: await listEditorialPagesAdmin(env.DB) }));
+		}
+		params = matchPath(pathname, '/api/admin/pages/:pageKey/draft');
+		if (params && method === 'PUT') {
+			const body = await readJson(request);
+			const saved = await saveEditorialPageDraft(env.DB, params.pageKey, body.content ?? body);
+			return finalize(json({ ok: true, page: saved }));
+		}
+		if (params && method === 'DELETE') {
+			const result = await discardEditorialPageDraft(env.DB, params.pageKey);
+			return finalize(json({ ok: true, ...result }));
 		}
 		params = matchPath(pathname, '/api/admin/pages/:pageKey');
 		if (params && method === 'PUT') {

@@ -4,9 +4,11 @@ import { ExhibitionsPanel } from './ExhibitionsPanel';
 import { InquiriesPanel } from './InquiriesPanel';
 import { PagesPanel } from './PagesPanel';
 import { DictionaryProvider } from './SpellcheckField';
+import { StudioEditor } from './StudioEditor';
 import { WorksPanel } from './WorksPanel';
 
 type TabKey = 'works' | 'exhibitions' | 'pages' | 'inquiries';
+type WorkspaceMode = 'studio' | 'backoffice';
 
 const THEME_KEY = 'nautilus-admin-theme';
 
@@ -23,6 +25,7 @@ export function AdminApp() {
 	const [loading, setLoading] = useState(true);
 	const [loadError, setLoadError] = useState('');
 	const [tab, setTab] = useState<TabKey>('works');
+	const [workspace, setWorkspace] = useState<WorkspaceMode>('studio');
 	const [failedEmails, setFailedEmails] = useState(0);
 	const [theme, setTheme] = useState<'light' | 'dark'>(readInitialTheme);
 
@@ -98,6 +101,28 @@ export function AdminApp() {
 		return <LoginView methods={session.methods} onAuthenticated={() => void refreshSession()} />;
 	}
 
+	if (workspace === 'studio') {
+		return (
+			<DictionaryProvider>
+				<StudioEditor
+					theme={theme}
+					onToggleTheme={() => setTheme((curr) => (curr === 'dark' ? 'light' : 'dark'))}
+					publicSiteOrigin={session.publicSiteOrigin}
+					failedEmails={failedEmails}
+					canLogout={session.method === 'session'}
+					onOpenBackoffice={(initialTab) => {
+						if (initialTab) setTab(initialTab);
+						setWorkspace('backoffice');
+					}}
+					onLogout={async () => {
+						await logout();
+						await refreshSession();
+					}}
+				/>
+			</DictionaryProvider>
+		);
+	}
+
 	return (
 		<div className="admin-shell">
 			<header className="admin-header">
@@ -133,6 +158,13 @@ export function AdminApp() {
 					</nav>
 
 					<div className="admin-actions-bar">
+						<button
+							type="button"
+							className="btn"
+							onClick={() => setWorkspace('studio')}
+						>
+							← Editor visual
+						</button>
 						<button
 							type="button"
 							className="btn btn-quiet"
