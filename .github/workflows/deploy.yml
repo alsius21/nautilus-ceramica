@@ -48,7 +48,7 @@ jobs:
 
       - name: Deploy public site to Cloudflare Workers
         if: env.CLOUDFLARE_API_TOKEN != ''
-        run: pnpm dlx wrangler deploy
+        run: pnpm exec wrangler deploy
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || '' }}
 
@@ -58,6 +58,6 @@ jobs:
 
       - name: Deploy admin worker to Cloudflare
         if: env.CLOUDFLARE_API_TOKEN != '' && vars.CLOUDFLARE_ADMIN_ENABLED == 'true'
-        run: pnpm dlx wrangler deploy --config workers/admin/wrangler.jsonc
+        run: pnpm exec wrangler deploy --config workers/admin/wrangler.jsonc
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || '' }}

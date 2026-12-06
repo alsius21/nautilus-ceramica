@@ -224,10 +224,33 @@ test('public SSR worker renders updated D1 content, serves R2 media, emits 301 r
 		assert.equal(ogRes.headers.get('Content-Type'), 'image/jpeg');
 		assert.equal(ogRes.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
 
-		// 3. About edit appears in SSR HTML
+		// 3. About edit appears in SSR HTML and query-string requests reuse versioned edge cache
 		const aboutRes = await handleSiteRequest(new Request('https://nautilusceramica.com/sobre/'), env, null, deps);
 		assert.equal(aboutRes.status, 200);
+		assert.equal(aboutRes.headers.get('Cache-Control'), 'public, max-age=0, must-revalidate');
 		assert.match(await aboutRes.text(), /Sobre la Zara — Estudi Actualitzat/);
+
+		const cachedEntryKey = [...cache.entries.keys()].find((k) => k.endsWith('/sobre/'));
+		assert.ok(cachedEntryKey, 'Expected /sobre/ to be cached in edgeCache under versioned key');
+		assert.equal(cache.entries.get(cachedEntryKey).headers.get('Cache-Control'), 'public, max-age=3600');
+
+		let dbCallsOnCacheHit = 0;
+		const cachedDb = {
+			prepare(sql) {
+				dbCallsOnCacheHit += 1;
+				return db.prepare(sql);
+			},
+		};
+		const cachedHitRes = await handleSiteRequest(
+			new Request('https://nautilusceramica.com/sobre/?utm_source=instagram'),
+			{ ...env, DB: cachedDb },
+			null,
+			deps,
+		);
+		assert.equal(cachedHitRes.status, 200);
+		assert.equal(cachedHitRes.headers.get('Cache-Control'), 'public, max-age=0, must-revalidate');
+		assert.match(await cachedHitRes.text(), /Sobre la Zara — Estudi Actualitzat/);
+		assert.equal(dbCallsOnCacheHit, 1, 'Cache hit should only query getContentVersion and skip loadPublicSnapshot');
 
 		// 4. Sitemap includes new piece and robots.txt has zero admin/editor paths
 		const sitemapRes = await handleSiteRequest(new Request('https://nautilusceramica.com/sitemap-0.xml'), env, null, deps);

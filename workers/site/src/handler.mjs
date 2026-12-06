@@ -1,5 +1,5 @@
 import { handleInquiryRequest } from '../../inquiry/src/handler.mjs';
-import { loadPublicSnapshot, resolveSlugRedirect } from '../../shared/d1-store.mjs';
+import { getContentVersion, loadPublicSnapshot, resolveSlugRedirect } from '../../shared/d1-store.mjs';
 import { assetManifest as defaultManifest } from '../generated/asset-manifest.mjs';
 import * as defaultSsr from '../generated/ssr-bundle.mjs';
 
@@ -39,7 +39,8 @@ function isStaticAssetPath(pathname) {
 		pathname.endsWith('.ico') ||
 		pathname.endsWith('.png') ||
 		pathname.endsWith('.svg') ||
-		pathname.endsWith('.jpg')
+		pathname.endsWith('.jpg') ||
+		pathname.endsWith('.webp')
 	);
 }
 
@@ -152,17 +153,30 @@ export async function handleSiteRequest(request, env = {}, ctx = null, deps = {}
 			}
 		}
 
+		const version = await getContentVersion(env.DB);
+		const edgeCache = deps.cache !== undefined ? deps.cache : globalThis.caches?.default ?? null;
+		const cacheKey = edgeCache
+			? new Request(`${url.origin}/__ssr_cache/v${version}${pathname}`)
+			: null;
+
+		if (request.method === 'GET' && edgeCache && cacheKey) {
+			const cached = await edgeCache.match(cacheKey);
+			if (cached) {
+				const hitHeaders = new Headers(cached.headers);
+				hitHeaders.set('Cache-Control', 'public, max-age=0, must-revalidate');
+				return new Response(cached.body, {
+					status: cached.status,
+					statusText: cached.statusText,
+					headers: hitHeaders,
+				});
+			}
+		}
+
 		const snapshot = await loadPublicSnapshot(env.DB);
 		if (snapshot) {
-			const edgeCache = deps.cache !== undefined ? deps.cache : globalThis.caches?.default ?? null;
-			const cacheKey = edgeCache
-				? new Request(`${url.origin}/__ssr_cache/v${snapshot.version}${pathname}${url.search}`)
+			const putCacheKey = edgeCache
+				? new Request(`${url.origin}/__ssr_cache/v${snapshot.version}${pathname}`)
 				: null;
-
-			if (request.method === 'GET' && edgeCache && cacheKey) {
-				const cached = await edgeCache.match(cacheKey);
-				if (cached) return cached;
-			}
 
 			const { status, html } = ssr.renderDocument({
 				pathname,
@@ -181,8 +195,11 @@ export async function handleSiteRequest(request, env = {}, ctx = null, deps = {}
 					? new Response(null, { status, headers })
 					: new Response(html, { status, headers });
 
-			if (request.method === 'GET' && status === 200 && edgeCache && cacheKey) {
-				const cacheWrite = edgeCache.put(cacheKey, response.clone());
+			if (request.method === 'GET' && status === 200 && edgeCache && putCacheKey) {
+				const cacheHeaders = new Headers(headers);
+				cacheHeaders.set('Cache-Control', 'public, max-age=3600');
+				const cacheResponse = new Response(html, { status, headers: cacheHeaders });
+				const cacheWrite = edgeCache.put(putCacheKey, cacheResponse);
 				if (ctx?.waitUntil) ctx.waitUntil(cacheWrite);
 				else await cacheWrite;
 			}
