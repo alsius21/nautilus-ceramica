@@ -214,6 +214,60 @@ test('public SSR worker renders updated D1 content, serves R2 media, emits 301 r
 		assert.match(workHtml, /height="1600"/);
 		assert.match(workHtml, /srcSet="\/media\/works\/gerro-mar\/abcdef123456-small\.webp 680w/i);
 
+		// Multi-variant srcSet emission & serving
+		const v360Key = 'works/gerro-mar/fedcba654321-w360.webp';
+		const v640Key = 'works/gerro-mar/fedcba654321-w640.webp';
+		const v960Key = 'works/gerro-mar/fedcba654321-w960.webp';
+		const v1280Key = 'works/gerro-mar/fedcba654321-w1280.webp';
+		const vFullKey = 'works/gerro-mar/fedcba654321-full.webp';
+		const vOgKey = 'works/gerro-mar/fedcba654321-og.jpg';
+		for (const k of [v360Key, v640Key, v960Key, v1280Key, vFullKey]) await media.put(k, fakeWebp);
+		await media.put(vOgKey, fakeJpg);
+
+		await upsertWork(
+			db,
+			{
+				title: { ca: 'Gerro Multi SSR', es: 'Jarrón Multi SSR', en: 'Multi SSR Vase' },
+				description: { ca: 'Amb totes les variants.', es: 'Con todas las variantes.', en: 'With all variants.' },
+				slugs: { ca: 'gerro-multi-ssr', es: 'jarron-multi-ssr', en: 'multi-ssr-vase' },
+				made: 'hoji',
+				status: 'published',
+				shop: { available: false, status: 'sold' },
+				images: [
+					{
+						file: 'works/gerro-mar/fedcba654321',
+						source: 'r2',
+						r2Key: vFullKey,
+						smallR2Key: v640Key,
+						ogR2Key: vOgKey,
+						width: 1600,
+						height: 1200,
+						smallWidth: 640,
+						variants: [
+							{ width: 360, height: 270, r2Key: v360Key },
+							{ width: 640, height: 480, r2Key: v640Key },
+							{ width: 960, height: 720, r2Key: v960Key },
+							{ width: 1280, height: 960, r2Key: v1280Key },
+						],
+						alt: { ca: 'Gerro Multi', es: 'Jarrón Multi', en: 'Multi Vase' },
+					},
+				],
+			},
+			'zara@nautilusceramica.com',
+			{ isCreate: true },
+		);
+
+		const multiRes = await handleSiteRequest(new Request('https://nautilusceramica.com/galeria/gerro-multi-ssr/'), env, null, deps);
+		assert.equal(multiRes.status, 200);
+		const multiHtml = await multiRes.text();
+		assert.match(
+			multiHtml,
+			/srcSet="\/media\/works\/gerro-mar\/fedcba654321-w360\.webp 360w, \/media\/works\/gerro-mar\/fedcba654321-w640\.webp 640w, \/media\/works\/gerro-mar\/fedcba654321-w960\.webp 960w, \/media\/works\/gerro-mar\/fedcba654321-w1280\.webp 1280w, \/media\/works\/gerro-mar\/fedcba654321-full\.webp 1600w"/i,
+		);
+		const variantMediaRes = await handleSiteRequest(new Request(`https://nautilusceramica.com/media/${v360Key}`), env, null, deps);
+		assert.equal(variantMediaRes.status, 200);
+		assert.equal(variantMediaRes.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
+
 		const csp = workRes.headers.get('Content-Security-Policy') || '';
 		const scriptSrcMatch = /script-src ([^;]+)/.exec(csp);
 		assert.ok(scriptSrcMatch && !scriptSrcMatch[1].includes("'unsafe-inline'"));

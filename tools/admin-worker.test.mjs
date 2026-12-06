@@ -16,12 +16,29 @@ function makeMemoryR2() {
 		store,
 		async put(key, value, options = {}) {
 			const bytes = value instanceof Uint8Array ? value : new Uint8Array(await new Response(value).arrayBuffer());
-			store.set(key, { bytes, httpMetadata: options.httpMetadata ?? {} });
+			store.set(key, {
+				bytes,
+				httpMetadata: options.httpMetadata ?? {},
+				uploaded: options.uploaded ?? new Date(),
+			});
 		},
 		async get(key) {
 			const item = store.get(key);
 			if (!item) return null;
 			return { body: item.bytes, httpMetadata: item.httpMetadata };
+		},
+		async list({ prefix = '' } = {}) {
+			const objects = [];
+			for (const [key, item] of store.entries()) {
+				if (!prefix || key.startsWith(prefix)) {
+					objects.push({ key, uploaded: item.uploaded, size: item.bytes.byteLength });
+				}
+			}
+			return { objects, truncated: false };
+		},
+		async delete(keys) {
+			const list = Array.isArray(keys) ? keys : [keys];
+			for (const key of list) store.delete(key);
 		},
 	};
 }
@@ -353,6 +370,165 @@ test('PBKDF2 session auth enforces 401/403, CSRF, durable D1 lockout, media magi
 			env,
 		);
 		assert.equal(afterLogout.status, 401);
+	} finally {
+		db.close();
+	}
+});
+
+test('multi-variant media upload validates variant magic bytes and orphan cleanup protects revision-referenced R2 keys', async () => {
+	const db = await createMigratedTestDb(root);
+	const media = makeMemoryR2();
+	try {
+		const passwordHash = await hashAdminPassword('ceramica-segura-2026');
+		const env = {
+			DB: db,
+			MEDIA: media,
+			ASSETS: makeFakeAssets(),
+			ADMIN_EMAIL: 'zara@nautilusceramica.com',
+			ADMIN_PASSWORD_HASH: passwordHash,
+			ALLOWED_ADMIN_ORIGINS: 'https://admin.nautilusceramica.com',
+			IP_HASH_SALT: 'admin-salt',
+		};
+
+		const loginRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/auth/login', {
+				method: 'POST',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					'CF-Connecting-IP': '198.51.100.90',
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({ email: 'zara@nautilusceramica.com', password: 'ceramica-segura-2026' }),
+			}),
+			env,
+		);
+		const cookiePair = (loginRes.headers.get('Set-Cookie') || '').split(';')[0];
+		const { csrfToken } = await loginRes.json();
+
+		const validWebp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20]);
+		const validJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+
+		// Reject spoofed SVG inside a responsive variant
+		const badVariantForm = new FormData();
+		badVariantForm.set('entityType', 'works');
+		badVariantForm.set('entityId', 'gerro-multi');
+		badVariantForm.set('width', '1600');
+		badVariantForm.set('height', '1200');
+		badVariantForm.set('variantMeta', JSON.stringify([{ width: 360, height: 270 }]));
+		badVariantForm.set('full', new Blob([validWebp], { type: 'image/webp' }), 'full.webp');
+		badVariantForm.set('variant_360', new Blob(['<svg></svg>'], { type: 'image/webp' }), 'w360.webp');
+		const badRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/media/upload', {
+				method: 'POST',
+				headers: { Origin: 'https://admin.nautilusceramica.com', Cookie: cookiePair, 'X-CSRF-Token': csrfToken },
+				body: badVariantForm,
+			}),
+			env,
+		);
+		assert.equal(badRes.status, 400);
+
+		// Valid multi-width upload
+		const meta = [
+			{ width: 360, height: 270 },
+			{ width: 640, height: 480 },
+			{ width: 960, height: 720 },
+			{ width: 1280, height: 960 },
+		];
+		const multiForm = new FormData();
+		multiForm.set('entityType', 'works');
+		multiForm.set('entityId', 'gerro-multi');
+		multiForm.set('width', '1600');
+		multiForm.set('height', '1200');
+		multiForm.set('variantMeta', JSON.stringify(meta));
+		multiForm.set('full', new Blob([validWebp], { type: 'image/webp' }), 'full.webp');
+		multiForm.set('og', new Blob([validJpeg], { type: 'image/jpeg' }), 'og.jpg');
+		for (const item of meta) {
+			multiForm.set(`variant_${item.width}`, new Blob([validWebp], { type: 'image/webp' }), `w${item.width}.webp`);
+		}
+		const okRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/media/upload', {
+				method: 'POST',
+				headers: { Origin: 'https://admin.nautilusceramica.com', Cookie: cookiePair, 'X-CSRF-Token': csrfToken },
+				body: multiForm,
+			}),
+			env,
+		);
+		assert.equal(okRes.status, 201);
+		const { image } = await okRes.json();
+		assert.equal(image.variants.length, 4);
+		assert.deepEqual(image.variants.map((v) => v.width), [360, 640, 960, 1280]);
+		assert.equal(image.smallWidth, 640);
+		assert.match(image.smallR2Key, /-w640\.webp$/);
+
+		// Create work using uploaded image -> creates revision #1 referencing these keys
+		const createWork = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/works', {
+				method: 'POST',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					Cookie: cookiePair,
+					'X-CSRF-Token': csrfToken,
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({
+					title: { ca: 'Gerro Multi' },
+					description: { ca: 'Prova de variants.' },
+					made: 'hoji',
+					images: [{ ...image, alt: { ca: 'Gerro Multi' } }],
+					shop: { available: false, status: 'sold' },
+				}),
+			}),
+			env,
+		);
+		assert.equal(createWork.status, 201);
+
+		// Seed a stale unreferenced orphan object and a second revision-only object (should stay protected)
+		const staleOrphanKey = 'works/gerro-multi/deadbeef0001-full.webp';
+		const recentOrphanKey = 'works/gerro-multi/deadbeef0002-full.webp';
+		await media.put(staleOrphanKey, validWebp, { uploaded: new Date(Date.now() - 3 * 3600_000) });
+		await media.put(recentOrphanKey, validWebp, { uploaded: new Date() });
+
+		// Update work to drop active reference to the first image, keeping only revision reference
+		const revOnlyKey = image.variants[0].r2Key;
+		await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/works/gerro-multi', {
+				method: 'PUT',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					Cookie: cookiePair,
+					'X-CSRF-Token': csrfToken,
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({
+					title: { ca: 'Gerro Multi' },
+					description: { ca: 'Actualitzat.' },
+					made: 'hoji',
+					images: [{ file: 'works/bol-de-taller/bol_en_taller_de_hoji', alt: { ca: 'Static' } }],
+					shop: { available: false, status: 'sold' },
+				}),
+			}),
+			env,
+		);
+
+		const cleanupRes = await handleAdminRequest(
+			new Request('https://admin.nautilusceramica.com/api/admin/media/cleanup', {
+				method: 'POST',
+				headers: {
+					Origin: 'https://admin.nautilusceramica.com',
+					Cookie: cookiePair,
+					'X-CSRF-Token': csrfToken,
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({}),
+			}),
+			env,
+		);
+		assert.equal(cleanupRes.status, 200);
+		const cleanupBody = await cleanupRes.json();
+		assert.deepEqual(cleanupBody.deletedKeys, [staleOrphanKey]);
+		assert.equal(media.store.has(staleOrphanKey), false);
+		assert.equal(media.store.has(recentOrphanKey), true, 'Recent upload must wait past grace window');
+		assert.equal(media.store.has(revOnlyKey), true, 'Revision-referenced key must never be deleted');
 	} finally {
 		db.close();
 	}

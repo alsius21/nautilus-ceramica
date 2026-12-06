@@ -599,3 +599,39 @@ export async function deleteRedirect(db, id) {
 	const result = await db.prepare('DELETE FROM slug_redirects WHERE id = ?').bind(id).run();
 	return (result.meta?.changes ?? 0) > 0;
 }
+
+function collectImageKeysFromList(keys, images) {
+	if (!Array.isArray(images)) return;
+	for (const img of images) {
+		if (!img || typeof img !== 'object') continue;
+		for (const candidate of [img.r2Key, img.smallR2Key, img.ogR2Key]) {
+			if (typeof candidate === 'string' && candidate) keys.add(candidate);
+		}
+		if (Array.isArray(img.variants)) {
+			for (const variant of img.variants) {
+				if (typeof variant?.r2Key === 'string' && variant.r2Key) keys.add(variant.r2Key);
+			}
+		}
+	}
+}
+
+export async function collectReferencedR2Keys(db) {
+	const keys = new Set();
+	const [worksRes, exhibitionsRes, revisionsRes] = await Promise.all([
+		db.prepare('SELECT images_json FROM works').all(),
+		db.prepare('SELECT images_json FROM exhibitions').all(),
+		db.prepare("SELECT snapshot_json FROM content_revisions WHERE entity_type IN ('work', 'exhibition')").all(),
+	]);
+
+	for (const row of worksRes.results ?? []) {
+		collectImageKeysFromList(keys, parseJson(row.images_json, []));
+	}
+	for (const row of exhibitionsRes.results ?? []) {
+		collectImageKeysFromList(keys, parseJson(row.images_json, []));
+	}
+	for (const row of revisionsRes.results ?? []) {
+		const snapshot = parseJson(row.snapshot_json, null);
+		collectImageKeysFromList(keys, snapshot?.images);
+	}
+	return keys;
+}

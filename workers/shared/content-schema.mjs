@@ -8,7 +8,8 @@ export const FEATURED_SLOTS = ['primary', 'secondary'];
 
 const EMAIL_PATTERN = /^[^\s@<>,"]+@[^\s@<>,"]+\.[^\s@<>,"]{2,}$/;
 const R2_FULL_KEY_PATTERN = /^(works|exhibitions)\/[a-z0-9-]+\/[a-f0-9]{12}-full\.webp$/;
-const R2_SMALL_KEY_PATTERN = /^(works|exhibitions)\/[a-z0-9-]+\/[a-f0-9]{12}-small\.webp$/;
+const R2_SMALL_KEY_PATTERN = /^(works|exhibitions)\/[a-z0-9-]+\/[a-f0-9]{12}-(small|w[1-9]\d{1,3})\.webp$/;
+const R2_VARIANT_KEY_PATTERN = /^(works|exhibitions)\/[a-z0-9-]+\/[a-f0-9]{12}-w[1-9]\d{1,3}\.webp$/;
 const R2_OG_KEY_PATTERN = /^(works|exhibitions)\/[a-z0-9-]+\/[a-f0-9]{12}-og\.jpg$/;
 
 export class SchemaError extends Error {
@@ -165,6 +166,45 @@ function validateImages(rawImages, title, prefixPath) {
 					failValidation(`Clau R2 OG invàlida a la fotografia ${index + 1}.`);
 				}
 				image.ogR2Key = ogR2Key;
+			}
+			if (raw.variants !== undefined) {
+				if (!Array.isArray(raw.variants) || raw.variants.length > 8) {
+					failValidation(`Variants invàlides a la fotografia ${index + 1}.`);
+				}
+				const seenWidths = new Set();
+				const normalizedVariants = [];
+				for (const rawVariant of raw.variants) {
+					if (!rawVariant || typeof rawVariant !== 'object') {
+						failValidation(`Variant invàlida a la fotografia ${index + 1}.`);
+					}
+					const vWidth = Number(rawVariant.width);
+					const vHeight = Number(rawVariant.height);
+					const vKey = cleanString(rawVariant.r2Key);
+					if (!Number.isInteger(vWidth) || vWidth <= 0 || vWidth >= image.width) {
+						failValidation(`Amplada de variant invàlida a la fotografia ${index + 1}.`);
+					}
+					if (!Number.isInteger(vHeight) || vHeight <= 0 || vHeight > 10000) {
+						failValidation(`Alçada de variant invàlida a la fotografia ${index + 1}.`);
+					}
+					if (!R2_VARIANT_KEY_PATTERN.test(vKey)) {
+						failValidation(`Clau R2 de variant invàlida a la fotografia ${index + 1}.`);
+					}
+					if (seenWidths.has(vWidth)) continue;
+					seenWidths.add(vWidth);
+					const variantEntry = { width: vWidth, height: vHeight, r2Key: vKey };
+					if (rawVariant.bytes !== undefined && rawVariant.bytes !== null) {
+						const vBytes = Number(rawVariant.bytes);
+						if (!Number.isInteger(vBytes) || vBytes <= 0) {
+							failValidation(`Mida en bytes invàlida a la variant de la fotografia ${index + 1}.`);
+						}
+						variantEntry.bytes = vBytes;
+					}
+					normalizedVariants.push(variantEntry);
+				}
+				normalizedVariants.sort((a, b) => a.width - b.width);
+				if (normalizedVariants.length > 0) {
+					image.variants = normalizedVariants;
+				}
 			}
 			if (typeof raw.sha256 === 'string' && /^[a-f0-9]{64}$/.test(raw.sha256)) {
 				image.sha256 = raw.sha256;

@@ -7,9 +7,10 @@ import {
 	getHome,
 	getLegal,
 	getSlug,
-	imageSmallUrl,
+	imageSrcSet,
 	imageUrl,
 	useContent,
+	useImageUrlResolver,
 	type Exhibition,
 	type ContentImage,
 	type Work,
@@ -160,9 +161,9 @@ function StudioImage({ image, alt, sizes, priority = false, locale }: {
 }) {
 	const [pending, setPending] = useState(false);
 	const imageRef = useRef<HTMLImageElement>(null);
-	const src = imageUrl(image, BASE);
-	const smallSrc = imageSmallUrl(image, BASE);
-	const srcSet = smallSrc && image.width && image.smallWidth ? `${smallSrc} ${image.smallWidth}w, ${src} ${image.width}w` : undefined;
+	const resolver = useImageUrlResolver();
+	const src = imageUrl(image, BASE, resolver);
+	const srcSet = imageSrcSet(image, BASE, resolver);
 	const resolvedAlt = alt ?? image.alt[locale];
 
 	useEffect(() => {
@@ -306,20 +307,27 @@ function PiecePhotos({ locale, front, secondary, caption, category }: {
 }
 
 function MorePiecePhotos({ locale, images }: { locale: Locale; images: ContentImage[] }) {
+	const resolver = useImageUrlResolver();
 	if (!images.length) return null;
 	return (
 		<div className="studio-more-photos">
-			{images.map((image) => (
-				<img
-					key={image.r2Key ?? image.file}
-					src={imageUrl(image, BASE)}
-					alt={image.alt[locale]}
-					width={image.width}
-					height={image.height}
-					loading="lazy"
-					decoding="async"
-				/>
-			))}
+			{images.map((image) => {
+				const src = imageUrl(image, BASE, resolver);
+				const srcSet = imageSrcSet(image, BASE, resolver);
+				return (
+					<img
+						key={image.r2Key ?? image.file}
+						src={src}
+						srcSet={srcSet}
+						sizes={srcSet ? '(max-width: 760px) 44vw, 256px' : undefined}
+						alt={image.alt[locale]}
+						width={image.width}
+						height={image.height}
+						loading="lazy"
+						decoding="async"
+					/>
+				);
+			})}
 		</div>
 	);
 }

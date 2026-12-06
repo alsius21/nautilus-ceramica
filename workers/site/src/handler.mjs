@@ -3,7 +3,7 @@ import { getContentVersion, loadPublicSnapshot, resolveSlugRedirect } from '../.
 import { assetManifest as defaultManifest } from '../generated/asset-manifest.mjs';
 import * as defaultSsr from '../generated/ssr-bundle.mjs';
 
-const MEDIA_KEY_PATTERN = /^(works|exhibitions)\/[a-z0-9-]+\/[a-f0-9]{12}-(full|small|og)\.(webp|jpg)$/;
+const MEDIA_KEY_PATTERN = /^(works|exhibitions)\/[a-z0-9-]+\/[a-f0-9]{12}-(full|small|og|w[1-9]\d{1,3})\.(webp|jpg)$/;
 
 function parseWorkSlugRoute(pathname) {
 	const clean = pathname.replace(/\/+$/, '') || '/';

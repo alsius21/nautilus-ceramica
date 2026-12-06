@@ -72,6 +72,7 @@ function makeMemoryR2() {
 				bytes,
 				httpMetadata: options.httpMetadata ?? {},
 				httpEtag: `"${key.length}-${bytes.byteLength}"`,
+				uploaded: options.uploaded ?? new Date(),
 			});
 		},
 		async get(key) {
@@ -82,6 +83,19 @@ function makeMemoryR2() {
 				httpEtag: item.httpEtag,
 				httpMetadata: item.httpMetadata,
 			};
+		},
+		async list({ prefix = '' } = {}) {
+			const objects = [];
+			for (const [key, item] of store.entries()) {
+				if (!prefix || key.startsWith(prefix)) {
+					objects.push({ key, uploaded: item.uploaded, size: item.bytes.byteLength });
+				}
+			}
+			return { objects, truncated: false };
+		},
+		async delete(keys) {
+			const list = Array.isArray(keys) ? keys : [keys];
+			for (const key of list) store.delete(key);
 		},
 	};
 }

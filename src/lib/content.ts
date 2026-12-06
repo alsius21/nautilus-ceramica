@@ -22,6 +22,13 @@ export type FeaturedSlot = 'primary' | 'secondary';
 
 export type LocalizedText = Record<Locale, string>;
 
+export type ContentImageVariant = {
+	width: number;
+	height: number;
+	r2Key: string;
+	bytes?: number;
+};
+
 export type ContentImage = {
 	/** Ruta relativa sense extensió (per ex. `works/<id>/<nom>` o `exhibitions/<nom>`). */
 	file: string;
@@ -33,8 +40,16 @@ export type ContentImage = {
 	r2Key?: string;
 	smallR2Key?: string;
 	ogR2Key?: string;
+	variants?: ContentImageVariant[];
 	sha256?: string;
 };
+
+export type ImageUrlTarget =
+	| { kind: 'full' }
+	| { kind: 'small' }
+	| { kind: 'variant'; variant: ContentImageVariant };
+
+export type ImageUrlResolver = (image: ContentImage, target: ImageUrlTarget) => string | undefined;
 
 export type ShopInfo = {
 	available: boolean;
@@ -209,6 +224,21 @@ function checkImage(image: unknown, path: string): asserts image is ContentImage
 	}
 	if (img.smallWidth !== undefined && (!Number.isInteger(img.smallWidth) || img.smallWidth <= 0)) {
 		fail(`«${path}.smallWidth» ha de ser un enter positiu`);
+	}
+	if (img.variants !== undefined) {
+		if (!Array.isArray(img.variants)) fail(`«${path}.variants» ha de ser una llista`);
+		img.variants.forEach((variant, i) => {
+			if (!variant || typeof variant !== 'object') fail(`falta «${path}.variants[${i}]»`);
+			if (!Number.isInteger(variant.width) || variant.width <= 0) {
+				fail(`«${path}.variants[${i}].width» ha de ser un enter positiu`);
+			}
+			if (!Number.isInteger(variant.height) || variant.height <= 0) {
+				fail(`«${path}.variants[${i}].height» ha de ser un enter positiu`);
+			}
+			if (typeof variant.r2Key !== 'string' || variant.r2Key.trim() === '') {
+				fail(`falta «${path}.variants[${i}].r2Key»`);
+			}
+		});
 	}
 	checkText(img.alt, `${path}.alt`);
 }
@@ -427,13 +457,30 @@ export type Cookies = CookiesContent;
 export type EditablePageKey = 'about' | 'legal' | 'cookies';
 
 const ContentContext = createContext<SiteSnapshot>(defaultSnapshot);
+const ImageResolverContext = createContext<ImageUrlResolver | undefined>(undefined);
 
-export function ContentProvider({ snapshot, children }: { snapshot?: SiteSnapshot; children: ReactNode }) {
-	return createElement(ContentContext.Provider, { value: snapshot ?? defaultSnapshot }, children);
+export function ContentProvider({
+	snapshot,
+	resolveImageUrl,
+	children,
+}: {
+	snapshot?: SiteSnapshot;
+	resolveImageUrl?: ImageUrlResolver;
+	children: ReactNode;
+}) {
+	return createElement(
+		ContentContext.Provider,
+		{ value: snapshot ?? defaultSnapshot },
+		createElement(ImageResolverContext.Provider, { value: resolveImageUrl }, children),
+	);
 }
 
 export function useContent(): SiteSnapshot {
 	return useContext(ContentContext);
+}
+
+export function useImageUrlResolver(): ImageUrlResolver | undefined {
+	return useContext(ImageResolverContext);
 }
 
 /** Reads SSR-injected runtime CMS data without using executable inline scripts. */
@@ -503,17 +550,50 @@ export function getExhibition(slug: string, snapshot: SiteSnapshot = defaultSnap
 	return snapshot.exhibitions.find((exhibition) => exhibition.slug === slug);
 }
 
-export function imageUrl(image: ContentImage, base = ''): string {
+export function imageUrl(image: ContentImage, base = '', resolver?: ImageUrlResolver): string {
+	const resolved = resolver?.(image, { kind: 'full' });
+	if (resolved) return resolved;
 	const prefix = base.replace(/\/$/, '');
 	if (image.source === 'r2' && image.r2Key) return `${prefix}/media/${image.r2Key}`;
 	return `${prefix}/images/${image.file}.webp`;
 }
 
-export function imageSmallUrl(image: ContentImage, base = ''): string | undefined {
+export function imageSmallUrl(image: ContentImage, base = '', resolver?: ImageUrlResolver): string | undefined {
 	if (!image.smallWidth) return undefined;
+	const resolved = resolver?.(image, { kind: 'small' });
+	if (resolved) return resolved;
 	const prefix = base.replace(/\/$/, '');
 	if (image.source === 'r2' && image.smallR2Key) return `${prefix}/media/${image.smallR2Key}`;
 	return `${prefix}/images/${image.file}-${image.smallWidth}.webp`;
+}
+
+export function imageSrcSet(image: ContentImage, base = '', resolver?: ImageUrlResolver): string | undefined {
+	if (!image.width) return undefined;
+	const entries = new Map<number, string>();
+	const prefix = base.replace(/\/$/, '');
+
+	if (image.variants?.length) {
+		const sorted = [...image.variants].sort((a, b) => a.width - b.width);
+		for (const variant of sorted) {
+			if (variant.width <= 0 || variant.width >= image.width) continue;
+			const url = resolver?.(image, { kind: 'variant', variant }) ?? `${prefix}/media/${variant.r2Key}`;
+			entries.set(variant.width, url);
+		}
+	}
+
+	if (entries.size === 0) {
+		const smallSrc = imageSmallUrl(image, base, resolver);
+		if (smallSrc && image.smallWidth && image.smallWidth < image.width) {
+			entries.set(image.smallWidth, smallSrc);
+		}
+	}
+
+	if (entries.size === 0) return undefined;
+	entries.set(image.width, imageUrl(image, base, resolver));
+	return [...entries.entries()]
+		.sort((a, b) => a[0] - b[0])
+		.map(([w, url]) => `${url} ${w}w`)
+		.join(', ');
 }
 
 /** Relative Open Graph image path (without base) for a work. */

@@ -11,7 +11,19 @@ test('public dist bundle and SEO files leak zero admin/editor code or paths', as
 	const assetFiles = (await readdir(assetsDir)).filter((f) => f.endsWith('.js'));
 	assert.ok(assetFiles.length > 0, 'Expected built JS assets in dist/assets');
 
-	const forbiddenSymbols = ['AdminApp', 'WorksPanel', 'InquiriesPanel', 'ExhibitionsPanel', 'PagesPanel', 'PieceEditor', 'PageEditor', '/api/admin/', '/__content/'];
+	const forbiddenSymbols = [
+		'AdminApp',
+		'WorksPanel',
+		'InquiriesPanel',
+		'ExhibitionsPanel',
+		'PagesPanel',
+		'PieceEditor',
+		'PageEditor',
+		'lanczosResizeRaw',
+		'computeResponsiveWidths',
+		'/api/admin/',
+		'/__content/',
+	];
 	for (const file of assetFiles) {
 		const code = await readFile(path.join(assetsDir, file), 'utf8');
 		for (const sym of forbiddenSymbols) {

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import sharp from 'sharp';
 import zlib from 'node:zlib';
 import { startLocalCmsServers } from '../../tools/local-cms-server.mjs';
 
@@ -203,4 +204,135 @@ test('full CMS admin workflow publishes to public SSR HTML, OG JPEG, 301 redirec
 	expect(hasOverflowFinal).toBe(false);
 	expect(consoleErrors).toEqual([]);
 	expect(pageErrors).toEqual([]);
+});
+
+test('multi-resolution responsive pipeline respects EXIF orientation, prevents upscaling, picks tight srcSet rungs across viewports, and maintains CLS=0', async ({ browser, page, request }) => {
+	const adminLogin = async (p: typeof page) => {
+		await p.goto(servers.adminOrigin);
+		await p.getByLabel('Correu').fill('zara@nautilusceramica.com');
+		await p.getByLabel('Contrasenya').fill('nautilus-test-pass-2026');
+		await p.getByRole('button', { name: 'Entrar al taller' }).click();
+		await expect(p.getByRole('heading', { name: 'Obra i Botiga' })).toBeVisible();
+	};
+
+	// Synthesize a 1200x1800 portrait JPEG with EXIF Orientation=6 (90° CW -> upright is 1800x1200 landscape!)
+	const rawWidth = 1200;
+	const rawHeight = 1800;
+	const rawPixels = Buffer.alloc(rawWidth * rawHeight * 3);
+	for (let y = 0; y < rawHeight; y += 1) {
+		for (let x = 0; x < rawWidth; x += 1) {
+			const idx = (y * rawWidth + x) * 3;
+			const isLeft = x < rawWidth / 2;
+			rawPixels[idx] = isLeft ? 175 : 225;
+			rawPixels[idx + 1] = isLeft ? 105 : 220;
+			rawPixels[idx + 2] = isLeft ? 85 : 208;
+		}
+	}
+	const exifJpeg = await sharp(rawPixels, { raw: { width: rawWidth, height: rawHeight, channels: 3 } })
+		.withMetadata({ orientation: 6 })
+		.jpeg({ quality: 88 })
+		.toBuffer();
+
+	await adminLogin(page);
+	await page.getByRole('button', { name: '+ Nova peça' }).click();
+	await page.getByLabel('Títol (CA)').fill('Expositor Exif Test');
+	await page.getByLabel('Descripció (CA)').fill('Prova de variants responsives i orientació EXIF.');
+	await page.getByLabel('Slug URL (CA)').fill('expositor-exif-test');
+
+	await page.locator('input[type="file"]').setInputFiles({
+		name: 'ceramic-exif.jpg',
+		mimeType: 'image/jpeg',
+		buffer: exifJpeg,
+	});
+	await expect(page.locator('.photo-item')).toHaveCount(1);
+
+	await page.getByRole('button', { name: 'Publicar peça' }).click();
+	await expect(page.getByRole('status')).toContainText('Peça «Expositor Exif Test» desada correctament.');
+
+	const ssrRes = await request.get(`${servers.publicOrigin}/galeria/expositor-exif-test/`);
+	expect(ssrRes.status()).toBe(200);
+	const ssrHtml = await ssrRes.text();
+	// Upright rotated dimensions: 1600x1067 landscape (full scaled from 1800x1200)
+	expect(ssrHtml).toContain('width="1600"');
+	expect(ssrHtml).toContain('height="1067"');
+	expect(ssrHtml).toContain('-w360.webp 360w');
+	expect(ssrHtml).toContain('-w640.webp 640w');
+	expect(ssrHtml).toContain('-w960.webp 960w');
+	expect(ssrHtml).toContain('-w1280.webp 1280w');
+	expect(ssrHtml).toContain('-full.webp 1600w');
+
+	// Verify browser srcSet selection and CLS=0 across mobile 1x, mobile 2x, tablet 2x, desktop 1x
+	const viewports = [
+		{ width: 375, height: 812, dpr: 1, forbidFull: true },
+		{ width: 390, height: 844, dpr: 2, forbidFull: true },
+		{ width: 768, height: 1024, dpr: 2, forbidFull: true },
+		{ width: 1440, height: 900, dpr: 1, forbidFull: true },
+	];
+
+	for (const vp of viewports) {
+		const ctx = await browser.newContext({
+			viewport: { width: vp.width, height: vp.height },
+			deviceScaleFactor: vp.dpr,
+		});
+		const vpPage = await ctx.newPage();
+		await vpPage.route('**/media/**', async (route) => {
+			await new Promise((r) => setTimeout(r, 450));
+			await route.continue();
+		});
+		await vpPage.addInitScript(() => {
+			const win = window as unknown as {
+				__clsTotal: number;
+				__clsDuringMedia: number;
+				__clsSources: string[];
+			};
+			win.__clsTotal = 0;
+			win.__clsDuringMedia = 0;
+			win.__clsSources = [];
+			new PerformanceObserver((list) => {
+				for (const entry of list.getEntries() as Array<{ startTime: number; value?: number; hadRecentInput?: boolean; sources?: Array<{ node?: Element | null }> }>) {
+					if (!entry.hadRecentInput && typeof entry.value === 'number') {
+						win.__clsTotal += entry.value;
+						if (entry.startTime >= 400) {
+							win.__clsDuringMedia += entry.value;
+						}
+						const nodes = (entry.sources ?? []).map((s) => `${s.node?.tagName ?? '?'}.${s.node?.className ?? ''}`).join(', ');
+						win.__clsSources.push(`${entry.value.toFixed(4)}@${Math.round(entry.startTime)}:[${nodes}]`);
+					}
+				}
+			}).observe({ type: 'layout-shift', buffered: true });
+		});
+
+		await vpPage.goto(`${servers.publicOrigin}/galeria/expositor-exif-test/`, { waitUntil: 'networkidle' });
+		const metrics = await vpPage.evaluate(() => {
+			const win = window as unknown as {
+				__clsTotal: number;
+				__clsDuringMedia: number;
+				__clsSources: string[];
+			};
+			const img = document.querySelector<HTMLImageElement>('.studio-front img');
+			const loadedResources = performance
+				.getEntriesByType('resource')
+				.map((e) => e.name)
+				.filter((n) => n.includes('/media/'));
+			return {
+				currentSrc: img?.currentSrc ?? '',
+				naturalWidth: img?.naturalWidth ?? 0,
+				naturalHeight: img?.naturalHeight ?? 0,
+				cls: win.__clsTotal,
+				clsDuringMedia: win.__clsDuringMedia,
+				clsSources: win.__clsSources,
+				loadedResources,
+			};
+		});
+
+		expect(metrics.naturalWidth).toBeGreaterThan(0);
+		expect(metrics.naturalWidth).toBeGreaterThan(metrics.naturalHeight);
+		expect(metrics.cls).toBeLessThan(0.05);
+		expect(metrics.clsDuringMedia, `Media load CLS sources: ${metrics.clsSources.join(' | ')}`).toBe(0);
+		if (vp.forbidFull) {
+			expect(metrics.currentSrc, `Viewport ${vp.width}@${vp.dpr}x picked full instead of tight rung: ${metrics.currentSrc}`).not.toContain('-full.webp');
+			expect(metrics.loadedResources.some((r) => r.includes('-full.webp'))).toBe(false);
+		}
+		await ctx.close();
+	}
 });

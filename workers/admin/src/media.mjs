@@ -1,10 +1,12 @@
+import { collectReferencedR2Keys } from '../../shared/d1-store.mjs';
 import { sha256Hex } from '../../shared/inquiry-outbox.mjs';
 
 const MAX_FULL_BYTES = 10 * 1024 * 1024;
 const MAX_VARIANT_BYTES = 2 * 1024 * 1024;
+const MAX_VARIANTS = 8;
 const VALID_ENTITY_TYPES = ['works', 'exhibitions'];
 const VALID_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,59}$/;
-const VALID_R2_KEY_PATTERN = /^(works|exhibitions)\/[a-z0-9-]+\/[a-f0-9]{12}-(full|small|og)\.(webp|jpg)$/;
+const VALID_R2_KEY_PATTERN = /^(works|exhibitions)\/[a-z0-9-]+\/[a-f0-9]{12}-(full|small|og|w[1-9]\d{1,3})\.(webp|jpg)$/;
 
 export function detectImageMagic(bytes) {
 	if (!(bytes instanceof Uint8Array) || bytes.byteLength < 3) return null;
@@ -67,9 +69,38 @@ export async function handleMediaUpload(request, env = {}) {
 		return { status: 400, body: { ok: false, error: 'invalid_small_width' } };
 	}
 
+	let variantSpecs = [];
+	const rawVariantMeta = form.get('variantMeta');
+	if (rawVariantMeta !== null && `${rawVariantMeta}`.trim() !== '') {
+		let parsed;
+		try {
+			parsed = JSON.parse(String(rawVariantMeta));
+		} catch {
+			return { status: 400, body: { ok: false, error: 'invalid_variant_meta' } };
+		}
+		if (!Array.isArray(parsed) || parsed.length > MAX_VARIANTS) {
+			return { status: 400, body: { ok: false, error: 'invalid_variant_meta' } };
+		}
+		const seenWidths = new Set();
+		for (const item of parsed) {
+			const vWidth = Number(item?.width);
+			const vHeight = Number(item?.height);
+			if (!Number.isInteger(vWidth) || vWidth <= 0 || vWidth >= width || !Number.isInteger(vHeight) || vHeight <= 0 || vHeight > 10000) {
+				return { status: 400, body: { ok: false, error: 'invalid_variant_dimensions' } };
+			}
+			if (seenWidths.has(vWidth)) {
+				return { status: 400, body: { ok: false, error: 'duplicate_variant_width' } };
+			}
+			seenWidths.add(vWidth);
+			variantSpecs.push({ width: vWidth, height: vHeight });
+		}
+		variantSpecs.sort((a, b) => a.width - b.width);
+	}
+
 	let fullBytes;
 	let smallBytes;
 	let ogBytes;
+	const variantPayloads = [];
 	try {
 		fullBytes = await readValidatedFile(form.get('full'), 'webp', MAX_FULL_BYTES, 'full');
 		if (!fullBytes) {
@@ -77,6 +108,13 @@ export async function handleMediaUpload(request, env = {}) {
 		}
 		smallBytes = await readValidatedFile(form.get('small'), 'webp', MAX_VARIANT_BYTES, 'small');
 		ogBytes = await readValidatedFile(form.get('og'), 'jpeg', MAX_VARIANT_BYTES, 'og');
+		for (const spec of variantSpecs) {
+			const vBytes = await readValidatedFile(form.get(`variant_${spec.width}`), 'webp', MAX_VARIANT_BYTES, `w${spec.width}`);
+			if (!vBytes) {
+				return { status: 400, body: { ok: false, error: `missing_variant_${spec.width}` } };
+			}
+			variantPayloads.push({ ...spec, bytes: vBytes });
+		}
 	} catch (error) {
 		return { status: error?.status ?? 400, body: { ok: false, error: error?.message ?? 'invalid_media' } };
 	}
@@ -107,6 +145,22 @@ export async function handleMediaUpload(request, env = {}) {
 			}),
 		);
 	}
+
+	const variants = [];
+	for (const payload of variantPayloads) {
+		const vKey = `${file}-w${payload.width}.webp`;
+		puts.push(
+			env.MEDIA.put(vKey, payload.bytes, {
+				httpMetadata: { contentType: 'image/webp', cacheControl: 'public, max-age=31536000, immutable' },
+			}),
+		);
+		variants.push({
+			width: payload.width,
+			height: payload.height,
+			r2Key: vKey,
+			bytes: payload.bytes.byteLength,
+		});
+	}
 	await Promise.all(puts);
 
 	const image = {
@@ -117,15 +171,79 @@ export async function handleMediaUpload(request, env = {}) {
 		height,
 		sha256,
 	};
+	if (variants.length > 0) {
+		image.variants = variants;
+	}
 	if (smallR2Key && smallWidth) {
 		image.smallR2Key = smallR2Key;
 		image.smallWidth = smallWidth;
+	} else if (variants.length > 0) {
+		const candidates = variants.filter((v) => v.width <= 760);
+		if (candidates.length > 0) {
+			const preferred = candidates.reduce((best, item) =>
+				Math.abs(item.width - 640) < Math.abs(best.width - 640) ? item : best,
+			);
+			image.smallR2Key = preferred.r2Key;
+			image.smallWidth = preferred.width;
+		}
 	}
 	if (ogR2Key) {
 		image.ogR2Key = ogR2Key;
 	}
 
 	return { status: 201, body: { ok: true, image } };
+}
+
+export async function handleMediaCleanup(db, media, { minAgeMs = 3600_000, nowMs = Date.now() } = {}) {
+	if (!db) {
+		return { status: 500, body: { ok: false, error: 'db_binding_missing' } };
+	}
+	if (!media || typeof media.list !== 'function' || typeof media.delete !== 'function') {
+		return { status: 500, body: { ok: false, error: 'media_binding_missing' } };
+	}
+
+	const referenced = await collectReferencedR2Keys(db);
+	const orphanKeys = [];
+
+	for (const prefix of ['works/', 'exhibitions/']) {
+		let cursor;
+		let truncated = true;
+		while (truncated) {
+			const page = await media.list(cursor ? { prefix, cursor } : { prefix });
+			for (const entry of page?.objects ?? []) {
+				const key = entry?.key;
+				if (!key || !VALID_R2_KEY_PATTERN.test(key) || referenced.has(key)) continue;
+				if (minAgeMs > 0) {
+					const uploadedMs =
+						entry.uploaded instanceof Date
+							? entry.uploaded.getTime()
+							: typeof entry.uploaded === 'string'
+								? Date.parse(entry.uploaded)
+								: Number.isNaN(Number(entry.uploaded))
+									? NaN
+									: Number(entry.uploaded);
+					if (Number.isNaN(uploadedMs) || nowMs - uploadedMs < minAgeMs) continue;
+				}
+				orphanKeys.push(key);
+			}
+			truncated = Boolean(page?.truncated && page?.cursor);
+			cursor = page?.cursor;
+		}
+	}
+
+	if (orphanKeys.length > 0) {
+		await Promise.all(orphanKeys.map((key) => media.delete(key)));
+	}
+
+	return {
+		status: 200,
+		body: {
+			ok: true,
+			deleted: orphanKeys.length,
+			deletedKeys: orphanKeys,
+			keptReferenced: referenced.size,
+		},
+	};
 }
 
 export async function handleAdminMediaGet(env, key) {

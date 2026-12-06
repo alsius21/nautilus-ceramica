@@ -7,6 +7,7 @@ export type EditablePhoto = {
 	uid: string;
 	existing?: ContentImage;
 	sourceUrl: string;
+	sourceBlob?: Blob;
 	previewUrl: string;
 	variants?: ProcessedMediaVariants;
 	cropped?: boolean;
@@ -14,7 +15,7 @@ export type EditablePhoto = {
 };
 
 type CropRect = { x: number; y: number; w: number; h: number };
-type CropState = { uid: string; sourceUrl: string; aspect: number; imgW: number; imgH: number; box: CropRect };
+type CropState = { uid: string; sourceUrl: string; sourceBlob?: Blob; aspect: number; imgW: number; imgH: number; box: CropRect };
 type CropDrag = { mode: 'move' | 'resize'; corner: string; startX: number; startY: number; box: CropRect };
 
 const CROP_MIN = 32;
@@ -98,7 +99,7 @@ export async function finalizePhotosForSave({
 			continue;
 		}
 
-		const variants = photo.variants ?? (await processImageVariants(photo.sourceUrl));
+		const variants = photo.variants ?? (await processImageVariants(photo.sourceUrl, undefined, photo.sourceBlob));
 		const uploaded = await uploadMedia({
 			entityType,
 			entityId,
@@ -108,6 +109,7 @@ export async function finalizePhotosForSave({
 			width: variants.width,
 			height: variants.height,
 			smallWidth: variants.smallWidth,
+			variants: variants.variants,
 		});
 		result.push({ ...uploaded, alt });
 	}
@@ -144,6 +146,7 @@ export function ImageManager({
 				return {
 					uid: `new-${crypto.randomUUID()}`,
 					sourceUrl: url,
+					sourceBlob: file,
 					previewUrl: url,
 					alt: { ca: '', es: '', en: '' },
 				};
@@ -167,7 +170,7 @@ export function ImageManager({
 
 	const openCrop = (photo: EditablePhoto) => {
 		setCropError('');
-		setCrop({ uid: photo.uid, sourceUrl: photo.sourceUrl, aspect: 0, imgW: 0, imgH: 0, box: { x: 0, y: 0, w: 0, h: 0 } });
+		setCrop({ uid: photo.uid, sourceUrl: photo.sourceUrl, sourceBlob: photo.sourceBlob, aspect: 0, imgW: 0, imgH: 0, box: { x: 0, y: 0, w: 0, h: 0 } });
 	};
 
 	const applyCrop = async () => {
@@ -181,7 +184,7 @@ export function ImageManager({
 				w: crop.box.w / crop.imgW,
 				h: crop.box.h / crop.imgH,
 			};
-			const variants = await processImageVariants(crop.sourceUrl, rect);
+			const variants = await processImageVariants(crop.sourceUrl, rect, crop.sourceBlob);
 			onChange((current) =>
 				current.map((photo) =>
 					photo.uid === crop.uid
@@ -228,9 +231,26 @@ export function ImageManager({
 							<div className="work-row-meta">
 								{index === 0 && <span className="tag" data-tone="published">Portada</span>}
 								{photo.cropped && <span className="tag">Retallada</span>}
-								{photo.variants && <span className="tag">{photo.variants.width}×{photo.variants.height} px</span>}
+								{photo.variants && (
+									<>
+										<span className="tag">{photo.variants.width}×{photo.variants.height} px</span>
+										{photo.variants.variants.length > 0 && (
+											<span className="tag">
+												{photo.variants.variants.map((v) => `${v.width}w`).join(' · ')} · {photo.variants.width}w · OG
+											</span>
+										)}
+										<span className="tag">{Math.round(photo.variants.totalBytes / 1024)} KB</span>
+									</>
+								)}
 								{photo.existing?.width && !photo.variants && (
-									<span className="tag">{photo.existing.width}×{photo.existing.height} px</span>
+									<>
+										<span className="tag">{photo.existing.width}×{photo.existing.height} px</span>
+										{photo.existing.variants && photo.existing.variants.length > 0 && (
+											<span className="tag">
+												{photo.existing.variants.map((v) => `${v.width}w`).join(' · ')} · {photo.existing.width}w
+											</span>
+										)}
+									</>
 								)}
 							</div>
 							<div className="grid-3">

@@ -32,13 +32,14 @@ import {
 	resolveAllowedAdminOrigins,
 	verifyCsrfAndOrigin,
 } from './auth.mjs';
-import { handleAdminMediaGet, handleMediaUpload } from './media.mjs';
+import { handleAdminMediaGet, handleMediaCleanup, handleMediaUpload } from './media.mjs';
 
 function buildAdminCsp(env = {}) {
 	const publicOrigin = String(env.PUBLIC_SITE_ORIGIN ?? 'https://nautilusceramica.com').trim().replace(/\/+$/, '');
 	return [
 		"default-src 'self'",
 		"script-src 'self' https://challenges.cloudflare.com",
+		"worker-src 'self'",
 		"style-src 'self' 'unsafe-inline'",
 		`img-src 'self' data: blob: ${publicOrigin}`,
 		"font-src 'self'",
@@ -191,6 +192,12 @@ export async function handleAdminRequest(request, env = {}, deps = {}) {
 	if (pathname.startsWith('/api/admin/media/')) {
 		if (pathname === '/api/admin/media/upload' && method === 'POST') {
 			const result = await handleMediaUpload(request, env);
+			return finalize(json(result.body, result.status));
+		}
+		if (pathname === '/api/admin/media/cleanup' && method === 'POST') {
+			const body = await readJson(request).catch(() => ({}));
+			const minAgeMs = Number.isInteger(body?.minAgeMs) && body.minAgeMs >= 0 ? body.minAgeMs : 3600_000;
+			const result = await handleMediaCleanup(env.DB, env.MEDIA, { minAgeMs });
 			return finalize(json(result.body, result.status));
 		}
 		if (method === 'GET' || method === 'HEAD') {

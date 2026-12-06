@@ -320,6 +320,7 @@ export async function uploadMedia({
 	width,
 	height,
 	smallWidth,
+	variants,
 }: {
 	entityType: 'works' | 'exhibitions';
 	entityId: string;
@@ -329,15 +330,26 @@ export async function uploadMedia({
 	width: number;
 	height: number;
 	smallWidth?: number;
+	variants?: Array<{ width: number; height: number; blob: Blob }>;
 }): Promise<ContentImage> {
 	const form = new FormData();
 	form.set('entityType', entityType);
 	form.set('entityId', entityId);
 	form.set('width', String(width));
 	form.set('height', String(height));
-	if (smallWidth) form.set('smallWidth', String(smallWidth));
 	form.set('full', fullBlob, 'full.webp');
-	if (smallBlob) form.set('small', smallBlob, 'small.webp');
+	if (variants && variants.length > 0) {
+		form.set(
+			'variantMeta',
+			JSON.stringify(variants.map((v) => ({ width: v.width, height: v.height }))),
+		);
+		for (const variant of variants) {
+			form.set(`variant_${variant.width}`, variant.blob, `w${variant.width}.webp`);
+		}
+	} else {
+		if (smallWidth) form.set('smallWidth', String(smallWidth));
+		if (smallBlob) form.set('small', smallBlob, 'small.webp');
+	}
 	if (ogBlob) form.set('og', ogBlob, 'og.jpg');
 
 	const data = await requestJson<{ image: ContentImage }>('/api/admin/media/upload', {
@@ -345,6 +357,13 @@ export async function uploadMedia({
 		body: form,
 	});
 	return data.image;
+}
+
+export async function cleanupOrphanMedia(): Promise<{ deleted: number; deletedKeys: string[] }> {
+	return requestJson<{ deleted: number; deletedKeys: string[] }>('/api/admin/media/cleanup', {
+		method: 'POST',
+		body: JSON.stringify({}),
+	});
 }
 
 export async function listInquiries(filters: {
