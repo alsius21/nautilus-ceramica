@@ -6,6 +6,33 @@
 	font-display: swap;
 }
 
+@font-face {
+	font-family: 'Instrument Serif Fallback Times';
+	src: local('Times New Roman'), local('Times'), local('Liberation Serif'), local('Nimbus Roman'), local('FreeSerif');
+	size-adjust: 82%;
+	ascent-override: 121%;
+	descent-override: 38%;
+	line-gap-override: 0%;
+}
+
+@font-face {
+	font-family: 'Instrument Serif Fallback Georgia';
+	src: local('Georgia'), local('Noto Serif');
+	size-adjust: 75%;
+	ascent-override: 132%;
+	descent-override: 41%;
+	line-gap-override: 0%;
+}
+
+@font-face {
+	font-family: 'Instrument Serif Fallback DejaVu';
+	src: local('DejaVu Serif');
+	size-adjust: 70%;
+	ascent-override: 141%;
+	descent-override: 44%;
+	line-gap-override: 0%;
+}
+
 .studio-page {
 	--ink: #26392f;
 	--paper: #f1ede4;
@@ -18,7 +45,7 @@
 	--mauve: #c6adb9;
 	--mauve-light: #e1cdd1;
 	--media: #d7d9ce;
-	--display: 'Instrument Serif', Georgia, serif;
+	--display: 'Instrument Serif', 'Instrument Serif Fallback Times', 'Instrument Serif Fallback Georgia', 'Instrument Serif Fallback DejaVu', Georgia, serif;
 	--gutter: clamp(1.5rem, 5vw, 5rem);
 	--content: min(100%, 100rem);
 	display: flex;
@@ -96,7 +123,8 @@
 .studio-nav {
 	display: flex;
 	align-items: center;
-	margin-inline-start: auto;
+	flex: 1;
+	justify-content: flex-end;
 	gap: clamp(.85rem, 2vw, 1.875rem);
 	font-size: .9375rem;
 	font-weight: 500;
@@ -1556,6 +1584,8 @@ body:has(.studio-cart[open]) {
 
 	.studio-nav {
 		display: none;
+		flex: none;
+		justify-content: stretch;
 		position: absolute;
 		top: 100%;
 		inset-inline-end: var(--gutter);
@@ -1750,7 +1780,7 @@ body:has(.studio-cart[open]) {
 	}
 
 	.studio-piece .studio-piece-intro h1 {
-		max-width: min(13ch, 100%);
+		max-width: min(7.5em, 100%);
 		font-size: clamp(2.5rem, 14vw, 4.75rem);
 		line-height: .88;
 	}
@@ -2159,7 +2189,7 @@ body:has(.studio-cart[open]) {
 }
 
 .studio-not-found-content h1 {
-	max-width: min(11ch, 100%);
+	max-width: min(5.5em, 100%);
 	margin: 0;
 	font-size: clamp(2.75rem, 9vw, 8rem);
 	letter-spacing: -.03em;
