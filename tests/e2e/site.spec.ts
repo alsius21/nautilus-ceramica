@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { siteUrl } from '../../src/site';
+import { assertLayoutGeometry } from './geometry-oracle';
 
 const basePath = siteUrl.pathname.slice(0, -1);
 const dist = path.resolve(import.meta.dirname, '../../dist');
@@ -104,6 +105,7 @@ async function checkRoute(page: Page, route: string) {
       expect(pageErrors).toEqual([]);
       expect(failedRequests).toEqual([]);
       expect(badResponses).toEqual([]);
+      await assertLayoutGeometry(page, route);
 }
 
 routes.map((route) =>

@@ -20,12 +20,27 @@ export default defineConfig({
   projects: [
     {
       name: 'mobile',
+      testIgnore: /layout-geometry\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 390, height: 844 },
       },
     },
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'desktop',
+      testIgnore: /layout-geometry\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'layout-chromium',
+      testMatch: /layout-geometry\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'layout-webkit',
+      testMatch: /layout-geometry\.spec\.ts/,
+      use: { ...devices['Desktop Safari'] },
+    },
   ],
   webServer: externalBaseUrl
     ? undefined

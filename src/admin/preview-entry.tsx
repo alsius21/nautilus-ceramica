@@ -11,7 +11,6 @@ import {
 } from '@/lib/content';
 import { resolveRoute } from '@/routes';
 import '@/base.css';
-import '@/styles.css';
 import '@/studio.css';
 import './preview-overlay.css';
 

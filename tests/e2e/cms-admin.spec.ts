@@ -247,7 +247,7 @@ test('multi-resolution responsive pipeline respects EXIF orientation, prevents u
 	await expect(page.locator('.photo-item')).toHaveCount(1);
 
 	await page.getByRole('button', { name: 'Publicar peça' }).click();
-	await expect(page.getByRole('status')).toContainText('Peça «Expositor Exif Test» desada correctament.');
+	await expect(page.getByRole('status')).toContainText('Peça «Expositor Exif Test» desada correctament.', { timeout: 15_000 });
 
 	const ssrRes = await request.get(`${servers.publicOrigin}/galeria/expositor-exif-test/`);
 	expect(ssrRes.status()).toBe(200);

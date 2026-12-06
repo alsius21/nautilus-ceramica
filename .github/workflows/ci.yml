@@ -39,14 +39,14 @@ jobs:
       - name: Build admin app
         run: pnpm build:admin
 
+      - name: Build Storybook
+        run: pnpm storybook:build
+
       - name: Unit, store & security audit tests
         run: pnpm test
 
-      - name: Install Playwright browser
-        run: pnpm exec playwright install --with-deps chromium
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium webkit
 
       - name: End-to-end tests
         run: pnpm exec playwright test
-
-      - name: Build Storybook
-        run: pnpm storybook:build
