@@ -47,6 +47,12 @@ function makeFakeAssets() {
 	return {
 		async fetch(req) {
 			const url = new URL(req.url);
+			if (url.pathname === '/preview.html') {
+				return new Response('<!doctype html><html><body><div id="preview-root"></div></body></html>', {
+					status: 200,
+					headers: { 'Content-Type': 'text/html; charset=utf-8' },
+				});
+			}
 			if (url.pathname === '/' || url.pathname === '/index.html') {
 				return new Response('<!doctype html><html><body><div id="admin-root"></div></body></html>', {
 					status: 200,
@@ -95,6 +101,17 @@ test('admin worker fails closed (503) when auth is unconfigured and serves secur
 		const spaRes = await handleAdminRequest(new Request('https://admin.nautilusceramica.com/works'), env);
 		assert.equal(spaRes.status, 200);
 		assert.equal(spaRes.headers.get('X-Robots-Tag'), 'noindex, nofollow, noarchive, nosnippet');
+		assert.match(spaRes.headers.get('Content-Security-Policy') || '', /frame-ancestors 'none'/);
+
+		const previewHtmlRes = await handleAdminRequest(new Request('https://admin.nautilusceramica.com/preview.html'), env);
+		assert.equal(previewHtmlRes.status, 200);
+		assert.equal(previewHtmlRes.headers.get('X-Robots-Tag'), 'noindex, nofollow, noarchive, nosnippet');
+		assert.equal(previewHtmlRes.headers.get('Cache-Control'), 'no-store, private');
+		assert.match(previewHtmlRes.headers.get('Content-Security-Policy') || '', /frame-ancestors 'self'/);
+
+		const previewRouteRes = await handleAdminRequest(new Request('https://admin.nautilusceramica.com/preview'), env);
+		assert.equal(previewRouteRes.status, 200);
+		assert.match(previewRouteRes.headers.get('Content-Security-Policy') || '', /frame-ancestors 'self'/);
 	} finally {
 		db.close();
 	}

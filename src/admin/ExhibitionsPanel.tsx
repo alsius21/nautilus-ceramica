@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { ContentLifecycleStatus, ExhibitionContent } from '@/lib/content';
+import type { ContentLifecycleStatus, ExhibitionContent, SiteSnapshot } from '@/lib/content';
+import type { Locale } from '@/i18n';
 import {
 	createExhibition,
 	listExhibitions,
@@ -9,11 +10,16 @@ import {
 	updateExhibition,
 } from './api';
 import { finalizePhotosForSave, fromContentImages, ImageManager, type EditablePhoto } from './ImageManager';
+import { LivePreviewPane, type PreviewRouteOption } from './LivePreviewPane';
 import { slugifyClient } from './media-processor';
 import { RevisionHistory } from './RevisionList';
 import { analyzeExhibitionSeo, toAuditImages } from './seo-analyzer';
 import { SeoAuditPanel } from './SeoAuditPanel';
 import { SpellcheckField } from './SpellcheckField';
+import { useAdminSnapshot, useWorkspaceViewMode } from './useAdminSnapshot';
+
+const DRAFT_PLACEHOLDER_SVG =
+	"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='800'%3E%3Crect width='100%25' height='100%25' fill='%23d7d9ce'/%3E%3C/svg%3E";
 
 function focusFieldByKey(fieldKey: string) {
 	const target = document.querySelector<HTMLElement>(`[data-field-key="${CSS.escape(fieldKey)}"]`);
@@ -177,28 +183,48 @@ function ExhibitionForm({
 	const [photos, setPhotos] = useState<EditablePhoto[]>(() => (exhibition ? fromContentImages(exhibition.images) : []));
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
+	const [previewLocale, setPreviewLocale] = useState<Locale>('ca');
+	const [activeField, setActiveField] = useState<string | null>(null);
+	const baseSnapshot = useAdminSnapshot();
+	const { isWide, viewMode, setViewMode } = useWorkspaceViewMode();
 
-	const seoReport = useMemo(() => {
+	const { draftEx, blobUrlMap } = useMemo(() => {
 		const fallbackTitle = titleCa.trim() || 'Nova exposició';
 		const resolvedSlug = exhibition?.slug ?? (slugifyClient(slug || fallbackTitle) || 'nova-exposicio');
+		const blobs: Record<string, string> = {};
 		const draftImages =
 			photos.length > 0
-				? photos.map((p, idx) => ({
-						file: p.existing?.file ?? `exhibitions/${resolvedSlug}-${idx}`,
-						width: p.variants?.width ?? p.existing?.width ?? 1200,
-						height: p.variants?.height ?? p.existing?.height ?? 800,
-						source: p.existing?.source,
-						r2Key: p.existing?.r2Key,
-						ogR2Key: p.existing?.ogR2Key,
-						alt: {
-							ca: p.alt.ca.trim() || fallbackTitle,
-							es: p.alt.es.trim() || titleEs.trim() || fallbackTitle,
-							en: p.alt.en.trim() || titleEn.trim() || fallbackTitle,
-						},
-					}))
-				: [{ file: `exhibitions/${resolvedSlug}-0`, width: 1200, height: 800, alt: { ca: fallbackTitle, es: fallbackTitle, en: fallbackTitle } }];
+				? photos.map((p, idx) => {
+						const file = p.existing?.file ?? `exhibitions/${resolvedSlug}-${idx}`;
+						if (!p.existing || p.variants) {
+							blobs[file] = p.previewUrl;
+						}
+						return {
+							file,
+							width: p.variants?.width ?? p.existing?.width ?? 1200,
+							height: p.variants?.height ?? p.existing?.height ?? 800,
+							smallWidth: p.variants?.smallWidth ?? p.existing?.smallWidth,
+							source: p.variants ? undefined : p.existing?.source,
+							r2Key: p.variants ? undefined : p.existing?.r2Key,
+							smallR2Key: p.variants ? undefined : p.existing?.smallR2Key,
+							ogR2Key: p.variants ? undefined : p.existing?.ogR2Key,
+							variants: p.variants ? undefined : p.existing?.variants,
+							alt: {
+								ca: p.alt.ca.trim() || fallbackTitle,
+								es: p.alt.es.trim() || titleEs.trim() || fallbackTitle,
+								en: p.alt.en.trim() || titleEn.trim() || fallbackTitle,
+							},
+						};
+					})
+				: [
+						(() => {
+							const file = `exhibitions/${resolvedSlug}-0`;
+							blobs[file] = DRAFT_PLACEHOLDER_SVG;
+							return { file, width: 1200, height: 800, alt: { ca: fallbackTitle, es: fallbackTitle, en: fallbackTitle } };
+						})(),
+					];
 
-		const draftEx: ExhibitionContent = {
+		const nextEx: ExhibitionContent = {
 			slug: resolvedSlug,
 			status: exhibition?.status ?? 'published',
 			url: url.trim() || undefined,
@@ -225,35 +251,61 @@ function ExhibitionForm({
 			images: draftImages,
 		};
 
-		return analyzeExhibitionSeo({
-			exhibition: draftEx,
-			rawFields: {
-				title: { ca: titleCa, es: titleEs, en: titleEn },
-				description: { ca: descCa, es: descEs, en: descEn },
-				meta: { ca: metaCa, es: metaEs, en: metaEn },
+		return { draftEx: nextEx, blobUrlMap: blobs };
+	}, [exhibition, slug, url, venueCa, venueEs, venueEn, titleCa, titleEs, titleEn, descCa, descEs, descEn, metaCa, metaEs, metaEn, photos]);
+
+	const previewSnapshot = useMemo<SiteSnapshot>(() => {
+		const others = (catalogExhibitions.length > 0 ? catalogExhibitions : baseSnapshot.exhibitions).filter(
+			(item) => item.slug !== draftEx.slug && (item.status ?? 'published') === 'published',
+		);
+		return {
+			...baseSnapshot,
+			exhibitions: [draftEx, ...others],
+		};
+	}, [baseSnapshot, catalogExhibitions, draftEx]);
+
+	const routeOptions = useMemo<PreviewRouteOption[]>(
+		() => [
+			{
+				label: 'Exposició',
+				pathByLocale: {
+					ca: `/exposicions/${draftEx.slug}/`,
+					es: `/es/exposiciones/${draftEx.slug}/`,
+					en: `/en/exhibitions/${draftEx.slug}/`,
+				},
 			},
-			images: toAuditImages(photos),
-			catalogExhibitions,
-		});
-	}, [
-		exhibition,
-		slug,
-		url,
-		venueCa,
-		venueEs,
-		venueEn,
-		titleCa,
-		titleEs,
-		titleEn,
-		descCa,
-		descEs,
-		descEn,
-		metaCa,
-		metaEs,
-		metaEn,
-		photos,
-		catalogExhibitions,
-	]);
+			{
+				label: 'Llistat',
+				pathByLocale: {
+					ca: '/exposicions/',
+					es: '/es/exposiciones/',
+					en: '/en/exhibitions/',
+				},
+			},
+		],
+		[draftEx.slug],
+	);
+
+	const seoReport = useMemo(
+		() =>
+			analyzeExhibitionSeo({
+				exhibition: draftEx,
+				rawFields: {
+					title: { ca: titleCa, es: titleEs, en: titleEn },
+					description: { ca: descCa, es: descEs, en: descEn },
+					meta: { ca: metaCa, es: metaEs, en: metaEn },
+				},
+				images: toAuditImages(photos),
+				catalogExhibitions,
+			}),
+		[draftEx, titleCa, titleEs, titleEn, descCa, descEs, descEn, metaCa, metaEs, metaEn, photos, catalogExhibitions],
+	);
+
+	const handleSelectField = (fieldKey: string) => {
+		setActiveField(fieldKey);
+		if (viewMode === 'preview') setViewMode('edit');
+		window.requestAnimationFrame(() => focusFieldByKey(fieldKey));
+	};
 
 	const submitWithStatus = async (status: ContentLifecycleStatus) => {
 		setError('');
@@ -323,6 +375,19 @@ function ExhibitionForm({
 					</h1>
 				</div>
 				<div className="admin-actions-bar">
+					<div className="admin-pills" role="group" aria-label="Mode de vista">
+						{isWide && (
+							<button type="button" className="pill-btn" aria-pressed={viewMode === 'split'} onClick={() => setViewMode('split')}>
+								Dividit
+							</button>
+						)}
+						<button type="button" className="pill-btn" aria-pressed={viewMode === 'edit'} onClick={() => setViewMode('edit')}>
+							Formulari
+						</button>
+						<button type="button" className="pill-btn" aria-pressed={viewMode === 'preview'} onClick={() => setViewMode('preview')}>
+							Previsualització
+						</button>
+					</div>
 					<button type="button" className="btn" disabled={busy} onClick={() => submitWithStatus('draft')}>Esborrany</button>
 					<button type="button" className="btn btn-primary" disabled={busy} onClick={() => submitWithStatus('published')}>
 						{busy ? 'Desant…' : 'Publicar'}
@@ -332,8 +397,10 @@ function ExhibitionForm({
 
 			{error && <p className="status-banner" data-tone="error" role="alert">{error}</p>}
 
-			<div className="editor-layout">
-				<div className="stack-lg">
+			<div className={viewMode === 'split' ? 'workspace-split' : 'stack-lg'}>
+				{viewMode !== 'preview' && (
+					<div className={viewMode === 'split' ? 'stack-lg' : 'editor-layout'}>
+						<div className="stack-lg">
 					<section className="admin-card stack-md">
 						<div className="grid-2">
 							<SpellcheckField
@@ -410,7 +477,7 @@ function ExhibitionForm({
 					<SeoAuditPanel
 						report={seoReport}
 						previewImageUrl={photos[0]?.previewUrl}
-						onFocusField={focusFieldByKey}
+						onFocusField={handleSelectField}
 					/>
 					{isEdit && exhibition && (
 						<RevisionHistory
@@ -422,6 +489,22 @@ function ExhibitionForm({
 						/>
 					)}
 				</aside>
+					</div>
+				)}
+
+				{viewMode !== 'edit' && (
+					<aside className={viewMode === 'split' ? 'workspace-preview-sticky' : ''}>
+						<LivePreviewPane
+							snapshot={previewSnapshot}
+							routeOptions={routeOptions}
+							locale={previewLocale}
+							onChangeLocale={setPreviewLocale}
+							blobUrlMap={blobUrlMap}
+							activeField={activeField}
+							onSelectField={handleSelectField}
+						/>
+					</aside>
+				)}
 			</div>
 		</div>
 	);

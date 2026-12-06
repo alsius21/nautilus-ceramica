@@ -38,7 +38,7 @@ import {
 import { handleAdminMediaGet, handleMediaCleanup, handleMediaUpload } from './media.mjs';
 import { handleSpellcheckRequest } from './spellcheck.mjs';
 
-function buildAdminCsp(env = {}) {
+function buildAdminCsp(env = {}, { allowSelfFrame = false } = {}) {
 	const publicOrigin = String(env.PUBLIC_SITE_ORIGIN ?? 'https://nautilusceramica.com').trim().replace(/\/+$/, '');
 	return [
 		"default-src 'self'",
@@ -48,21 +48,22 @@ function buildAdminCsp(env = {}) {
 		`img-src 'self' data: blob: ${publicOrigin}`,
 		"font-src 'self'",
 		"connect-src 'self' https://challenges.cloudflare.com",
-		'frame-src https://challenges.cloudflare.com',
+		"frame-src 'self' https://challenges.cloudflare.com",
 		"base-uri 'self'",
 		"form-action 'self'",
-		"frame-ancestors 'none'",
+		`frame-ancestors ${allowSelfFrame ? "'self'" : "'none'"}`,
 	].join('; ');
 }
 
 function applyAdminSecurityHeaders(response, pathname, env = {}) {
+	const isPreview = pathname === '/preview.html' || pathname === '/preview';
 	const headers = new Headers(response.headers);
 	headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
 	headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 	headers.set('X-Content-Type-Options', 'nosniff');
 	headers.set('Referrer-Policy', 'no-referrer');
 	headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
-	headers.set('Content-Security-Policy', buildAdminCsp(env));
+	headers.set('Content-Security-Policy', buildAdminCsp(env, { allowSelfFrame: isPreview }));
 	if (pathname.startsWith('/assets/')) {
 		headers.set('Cache-Control', 'public, max-age=31536000, immutable');
 	} else {
@@ -120,6 +121,10 @@ export async function handleAdminRequest(request, env = {}, deps = {}) {
 	if (!pathname.startsWith('/api/admin')) {
 		if (!env.ASSETS) {
 			return finalize(new Response('Admin assets not configured', { status: 404 }));
+		}
+		if (pathname === '/preview') {
+			const previewReq = new Request(new URL('/preview.html', url.origin), { method: 'GET', headers: request.headers });
+			return finalize(await env.ASSETS.fetch(previewReq));
 		}
 		const assetRes = await env.ASSETS.fetch(request);
 		if (assetRes.status !== 404 || pathname.includes('.')) {

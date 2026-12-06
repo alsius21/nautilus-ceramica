@@ -16,6 +16,14 @@ export default defineConfig(({ mode }) => {
 			react(),
 			{
 				name: 'nautilus-admin-output',
+				configureServer(server) {
+					server.middlewares.use((req, _res, next) => {
+						if (req.url === '/preview.html' || req.url === '/preview') {
+							req.url = '/admin-preview.html';
+						}
+						next();
+					});
+				},
 				closeBundle() {
 					fs.mkdirSync(outDir, { recursive: true });
 					const adminHtml = path.join(outDir, 'admin.html');
@@ -23,7 +31,18 @@ export default defineConfig(({ mode }) => {
 					if (fs.existsSync(adminHtml)) {
 						fs.renameSync(adminHtml, indexHtml);
 					}
-					for (const file of ['favicon.ico', 'favicon.png', 'favicon.svg', 'nautilus-horizontal.svg']) {
+					const adminPreviewHtml = path.join(outDir, 'admin-preview.html');
+					const previewHtml = path.join(outDir, 'preview.html');
+					if (fs.existsSync(adminPreviewHtml)) {
+						fs.renameSync(adminPreviewHtml, previewHtml);
+					}
+					for (const file of [
+						'favicon.ico',
+						'favicon.png',
+						'favicon.svg',
+						'nautilus-horizontal.svg',
+						'nautilus-loader.svg',
+					]) {
 						const src = path.resolve(import.meta.dirname, 'public', file);
 						if (fs.existsSync(src)) {
 							fs.copyFileSync(src, path.join(outDir, file));
@@ -45,7 +64,10 @@ export default defineConfig(({ mode }) => {
 			outDir,
 			emptyOutDir: true,
 			rollupOptions: {
-				input: path.resolve(import.meta.dirname, './admin.html'),
+				input: {
+					index: path.resolve(import.meta.dirname, './admin.html'),
+					preview: path.resolve(import.meta.dirname, './admin-preview.html'),
+				},
 				output: {
 					entryFileNames: 'assets/[name]-[hash].js',
 					chunkFileNames: 'assets/[name]-[hash].js',

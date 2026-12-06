@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { ContentLifecycleStatus, FeaturedSlot, ShopStatus, WorkContent } from '@/lib/content';
+import type { ContentLifecycleStatus, FeaturedSlot, ShopStatus, SiteSnapshot, WorkContent } from '@/lib/content';
+import type { Locale } from '@/i18n';
 import { PIECE_CATEGORIES, PIECE_SIZES } from '@/lib/shop-discovery';
 import {
 	createWork,
@@ -14,11 +15,16 @@ import {
 	type SlugRedirectEntry,
 } from './api';
 import { finalizePhotosForSave, fromContentImages, ImageManager, type EditablePhoto } from './ImageManager';
+import { LivePreviewPane, type PreviewRouteOption } from './LivePreviewPane';
 import { slugifyClient } from './media-processor';
 import { RevisionHistory } from './RevisionList';
 import { analyzeWorkSeo, toAuditImages } from './seo-analyzer';
 import { SeoAuditPanel } from './SeoAuditPanel';
 import { SpellcheckField } from './SpellcheckField';
+import { useAdminSnapshot, useWorkspaceViewMode } from './useAdminSnapshot';
+
+const DRAFT_PLACEHOLDER_SVG =
+	"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='1200'%3E%3Crect width='100%25' height='100%25' fill='%23d7d9ce'/%3E%3C/svg%3E";
 
 function focusFieldByKey(fieldKey: string) {
 	const target = document.querySelector<HTMLElement>(`[data-field-key="${CSS.escape(fieldKey)}"]`);
@@ -345,29 +351,50 @@ function WorkForm({
 	const [photos, setPhotos] = useState<EditablePhoto[]>(() => (work ? fromContentImages(work.images) : []));
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
+	const [previewLocale, setPreviewLocale] = useState<Locale>('ca');
+	const [activeField, setActiveField] = useState<string | null>(null);
+	const baseSnapshot = useAdminSnapshot();
+	const { isWide, viewMode, setViewMode } = useWorkspaceViewMode();
 
-	const seoReport = useMemo(() => {
+	const { draftWork, blobUrlMap } = useMemo(() => {
 		const fallbackCa = titleCa.trim() || 'Nova peça';
 		const resolvedId = work?.id ?? (slugifyClient(slugCa || fallbackCa) || 'nova-peca');
 		const resolvedSlugCa = slugifyClient(slugCa || fallbackCa) || resolvedId;
+		const blobs: Record<string, string> = {};
+
 		const draftImages =
 			photos.length > 0
-				? photos.map((p, idx) => ({
-						file: p.existing?.file ?? `works/${resolvedId}/draft-${idx}`,
-						width: p.variants?.width ?? p.existing?.width ?? 1200,
-						height: p.variants?.height ?? p.existing?.height ?? 1200,
-						source: p.existing?.source,
-						r2Key: p.existing?.r2Key,
-						ogR2Key: p.existing?.ogR2Key,
-						alt: {
-							ca: p.alt.ca.trim() || fallbackCa,
-							es: p.alt.es.trim() || titleEs.trim() || fallbackCa,
-							en: p.alt.en.trim() || titleEn.trim() || fallbackCa,
-						},
-					}))
-				: [{ file: `works/${resolvedId}/draft-0`, width: 1200, height: 1200, alt: { ca: fallbackCa, es: fallbackCa, en: fallbackCa } }];
+				? photos.map((p, idx) => {
+						const file = p.existing?.file ?? `works/${resolvedId}/draft-${idx}`;
+						if (!p.existing || p.variants) {
+							blobs[file] = p.previewUrl;
+						}
+						return {
+							file,
+							width: p.variants?.width ?? p.existing?.width ?? 1200,
+							height: p.variants?.height ?? p.existing?.height ?? 1200,
+							smallWidth: p.variants?.smallWidth ?? p.existing?.smallWidth,
+							source: p.variants ? undefined : p.existing?.source,
+							r2Key: p.variants ? undefined : p.existing?.r2Key,
+							smallR2Key: p.variants ? undefined : p.existing?.smallR2Key,
+							ogR2Key: p.variants ? undefined : p.existing?.ogR2Key,
+							variants: p.variants ? undefined : p.existing?.variants,
+							alt: {
+								ca: p.alt.ca.trim() || fallbackCa,
+								es: p.alt.es.trim() || titleEs.trim() || fallbackCa,
+								en: p.alt.en.trim() || titleEn.trim() || fallbackCa,
+							},
+						};
+					})
+				: [
+						(() => {
+							const file = `works/${resolvedId}/draft-0`;
+							blobs[file] = DRAFT_PLACEHOLDER_SVG;
+							return { file, width: 1200, height: 1200, alt: { ca: fallbackCa, es: fallbackCa, en: fallbackCa } };
+						})(),
+					];
 
-		const draftWork: WorkContent = {
+		const nextWork: WorkContent = {
 			id: resolvedId,
 			status: work?.status ?? 'published',
 			showInGallery,
@@ -405,18 +432,7 @@ function WorkForm({
 			},
 		};
 
-		return analyzeWorkSeo({
-			work: draftWork,
-			rawFields: {
-				title: { ca: titleCa, es: titleEs, en: titleEn },
-				description: { ca: descCa, es: descEs, en: descEn },
-				meta: { ca: metaCa, es: metaEs, en: metaEn },
-			},
-			images: toAuditImages(photos),
-			catalogWorks,
-			redirects,
-			routeMode: shopAvailable ? 'shop' : 'gallery',
-		});
+		return { draftWork: nextWork, blobUrlMap: blobs };
 	}, [
 		work,
 		titleCa,
@@ -442,9 +458,77 @@ function WorkForm({
 		price,
 		dimensions,
 		photos,
-		catalogWorks,
-		redirects,
 	]);
+
+	const previewSnapshot = useMemo<SiteSnapshot>(() => {
+		const others = (catalogWorks.length > 0 ? catalogWorks : baseSnapshot.works).filter(
+			(item) => item.id !== draftWork.id && (item.status ?? 'published') === 'published',
+		);
+		const sanitizedOthers = draftWork.featuredSlot
+			? others.map((item) =>
+					item.featuredSlot === draftWork.featuredSlot ? { ...item, featuredSlot: undefined } : item,
+				)
+			: others;
+		return {
+			...baseSnapshot,
+			works: [draftWork, ...sanitizedOthers],
+		};
+	}, [baseSnapshot, catalogWorks, draftWork]);
+
+	const routeOptions = useMemo<PreviewRouteOption[]>(() => {
+		const list: PreviewRouteOption[] = [
+			{
+				label: 'Galeria',
+				pathByLocale: {
+					ca: `/galeria/${draftWork.slugs.ca}/`,
+					es: `/es/galeria/${draftWork.slugs.es}/`,
+					en: `/en/gallery/${draftWork.slugs.en}/`,
+				},
+			},
+		];
+		if (shopAvailable) {
+			list.push({
+				label: 'Botiga',
+				pathByLocale: {
+					ca: `/botiga/article/${draftWork.slugs.ca}/`,
+					es: `/es/tienda/articulo/${draftWork.slugs.es}/`,
+					en: `/en/shop/article/${draftWork.slugs.en}/`,
+				},
+			});
+		}
+		if (featuredSlot) {
+			list.push({
+				label: 'Portada',
+				pathByLocale: { ca: '/', es: '/es/', en: '/en/' },
+			});
+		}
+		return list;
+	}, [draftWork.slugs.ca, draftWork.slugs.es, draftWork.slugs.en, shopAvailable, featuredSlot]);
+
+	const seoReport = useMemo(
+		() =>
+			analyzeWorkSeo({
+				work: draftWork,
+				rawFields: {
+					title: { ca: titleCa, es: titleEs, en: titleEn },
+					description: { ca: descCa, es: descEs, en: descEn },
+					meta: { ca: metaCa, es: metaEs, en: metaEn },
+				},
+				images: toAuditImages(photos),
+				catalogWorks,
+				redirects,
+				routeMode: shopAvailable ? 'shop' : 'gallery',
+			}),
+		[draftWork, titleCa, titleEs, titleEn, descCa, descEs, descEn, metaCa, metaEs, metaEn, photos, catalogWorks, redirects, shopAvailable],
+	);
+
+	const handleSelectField = (fieldKey: string) => {
+		setActiveField(fieldKey);
+		if (viewMode === 'preview') {
+			setViewMode('edit');
+		}
+		window.requestAnimationFrame(() => focusFieldByKey(fieldKey));
+	};
 
 	const autoFillSlug = () => {
 		if (!slugCa.trim() && titleCa.trim()) {
@@ -552,6 +636,19 @@ function WorkForm({
 					</h1>
 				</div>
 				<div className="admin-actions-bar">
+					<div className="admin-pills" role="group" aria-label="Mode de vista">
+						{isWide && (
+							<button type="button" className="pill-btn" aria-pressed={viewMode === 'split'} onClick={() => setViewMode('split')}>
+								Dividit
+							</button>
+						)}
+						<button type="button" className="pill-btn" aria-pressed={viewMode === 'edit'} onClick={() => setViewMode('edit')}>
+							Formulari
+						</button>
+						<button type="button" className="pill-btn" aria-pressed={viewMode === 'preview'} onClick={() => setViewMode('preview')}>
+							Previsualització
+						</button>
+					</div>
 					<button type="button" className="btn" disabled={busy} onClick={() => submitWithStatus('draft')}>
 						Desar esborrany
 					</button>
@@ -568,8 +665,10 @@ function WorkForm({
 				</p>
 			)}
 
-			<div className="editor-layout">
-				<div className="stack-lg">
+			<div className={viewMode === 'split' ? 'workspace-split' : 'stack-lg'}>
+				{viewMode !== 'preview' && (
+					<div className={viewMode === 'split' ? 'stack-lg' : 'editor-layout'}>
+						<div className="stack-lg">
 					<section className="admin-card stack-md">
 						<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>Textos principals (Català)</h2>
 						<SpellcheckField
@@ -693,7 +792,7 @@ function WorkForm({
 						</label>
 					</section>
 
-					<section className="admin-card stack-md">
+					<section className="admin-card stack-md" data-field-key="shop">
 						<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>Botiga</h2>
 						<label className="check-row">
 							<input type="checkbox" checked={shopAvailable} onChange={(e) => setShopAvailable(e.target.checked)} />
@@ -720,7 +819,7 @@ function WorkForm({
 					<SeoAuditPanel
 						report={seoReport}
 						previewImageUrl={photos[0]?.previewUrl}
-						onFocusField={focusFieldByKey}
+						onFocusField={handleSelectField}
 					/>
 
 					{isEdit && work && (
@@ -732,7 +831,23 @@ function WorkForm({
 							}}
 						/>
 					)}
-				</aside>
+						</aside>
+					</div>
+				)}
+
+				{viewMode !== 'edit' && (
+					<aside className={viewMode === 'split' ? 'workspace-preview-sticky' : ''}>
+						<LivePreviewPane
+							snapshot={previewSnapshot}
+							routeOptions={routeOptions}
+							locale={previewLocale}
+							onChangeLocale={setPreviewLocale}
+							blobUrlMap={blobUrlMap}
+							activeField={activeField}
+							onSelectField={handleSelectField}
+						/>
+					</aside>
+				)}
 			</div>
 		</div>
 	);

@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { AboutContent, CookiesContent, HomeContent, LegalContent, StudioSettings } from '@/lib/content';
+import type { AboutContent, CookiesContent, HomeContent, LegalContent, SiteSnapshot, StudioSettings } from '@/lib/content';
 import type { Locale } from '@/i18n';
 import { listPages, savePage, type AdminPageKey, type EditorialPagesMap } from './api';
+import { LivePreviewPane, type PreviewRouteOption } from './LivePreviewPane';
 import { RevisionHistory } from './RevisionList';
 import { analyzeEditorialPageSeo } from './seo-analyzer';
 import { SeoAuditPanel } from './SeoAuditPanel';
 import { SpellcheckField, useDictionary } from './SpellcheckField';
+import { useAdminSnapshot, useWorkspaceViewMode } from './useAdminSnapshot';
 
 function focusPageField(fieldKey: string, switchLocale: (code: Locale) => void) {
 	const match = /\.(ca|es|en)$/.exec(fieldKey);
@@ -51,6 +53,9 @@ export function PagesPanel() {
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [banner, setBanner] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
+	const [activeField, setActiveField] = useState<string | null>(null);
+	const baseSnapshot = useAdminSnapshot();
+	const { isWide, viewMode, setViewMode } = useWorkspaceViewMode();
 
 	const load = async (targetKey = selectedKey) => {
 		setLoading(true);
@@ -86,6 +91,44 @@ export function PagesPanel() {
 				| Record<Locale, CookiesContent>,
 		});
 	}, [draft, selectedKey]);
+
+	const previewSnapshot = useMemo<SiteSnapshot>(() => {
+		if (!draft) return baseSnapshot;
+		return {
+			...baseSnapshot,
+			...(selectedKey === 'home' ? { home: draft as Record<Locale, HomeContent> } : {}),
+			...(selectedKey === 'about' ? { about: draft as Record<Locale, AboutContent> } : {}),
+			...(selectedKey === 'legal' ? { legal: draft as Record<Locale, LegalContent> } : {}),
+			...(selectedKey === 'cookies' ? { cookies: draft as Record<Locale, CookiesContent> } : {}),
+			...(selectedKey === 'studio' ? { studio: draft as StudioSettings } : {}),
+		};
+	}, [baseSnapshot, draft, selectedKey]);
+
+	const routeOptions = useMemo<PreviewRouteOption[]>(() => {
+		switch (selectedKey) {
+			case 'home':
+				return [
+					{ label: 'Portada', pathByLocale: { ca: '/', es: '/es/', en: '/en/' } },
+					{ label: 'Galeria', pathByLocale: { ca: '/galeria/', es: '/es/galeria/', en: '/en/gallery/' } },
+					{ label: 'Botiga', pathByLocale: { ca: '/botiga/', es: '/es/tienda/', en: '/en/shop/' } },
+					{ label: 'Exposicions', pathByLocale: { ca: '/exposicions/', es: '/es/exposiciones/', en: '/en/exhibitions/' } },
+				];
+			case 'about':
+				return [{ label: 'Sobre', pathByLocale: { ca: '/sobre/', es: '/es/sobre-mi/', en: '/en/about/' } }];
+			case 'legal':
+				return [{ label: 'Avís legal', pathByLocale: { ca: '/avis-legal/', es: '/es/aviso-legal/', en: '/en/legal-notice/' } }];
+			case 'cookies':
+				return [{ label: 'Cookies', pathByLocale: { ca: '/cookies/', es: '/es/cookies/', en: '/en/cookies/' } }];
+			default:
+				return [{ label: 'Botiga', pathByLocale: { ca: '/botiga/', es: '/es/tienda/', en: '/en/shop/' } }];
+		}
+	}, [selectedKey]);
+
+	const handleSelectField = (fieldKey: string) => {
+		setActiveField(fieldKey);
+		if (viewMode === 'preview') setViewMode('edit');
+		focusPageField(fieldKey, setLocale);
+	};
 
 	const handleSave = async (event: React.FormEvent) => {
 		event.preventDefault();
@@ -130,84 +173,121 @@ export function PagesPanel() {
 			{loading || !draft ? (
 				<p className="field-hint">Carregant contingut…</p>
 			) : (
-				<div className="editor-layout">
-					<form className="admin-card stack-lg" onSubmit={handleSave}>
-						<div className="admin-toolbar" style={{ marginBottom: 0 }}>
-							<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>{PAGE_LABELS[selectedKey]}</h2>
-							{selectedKey !== 'studio' && (
-								<div className="admin-pills">
-									{LOCALES.map((code) => (
-										<button
-											key={code}
-											type="button"
-											className="pill-btn"
-											aria-pressed={locale === code}
-											onClick={() => setLocale(code)}
-										>
-											{LOCALE_NAMES[code]}
-										</button>
-									))}
-								</div>
-							)}
-						</div>
-
-						{selectedKey === 'studio' && (
-							<StudioFields value={draft as StudioSettings} onChange={setDraft} />
-						)}
-						{selectedKey === 'home' && (
-							<HomeFields
-								locale={locale}
-								value={(draft as Record<Locale, HomeContent>)[locale]}
-								onChange={(next) => setDraft({ ...(draft as Record<Locale, HomeContent>), [locale]: next })}
-							/>
-						)}
-						{selectedKey === 'about' && (
-							<AboutFields
-								locale={locale}
-								value={(draft as Record<Locale, AboutContent>)[locale]}
-								onChange={(next) => setDraft({ ...(draft as Record<Locale, AboutContent>), [locale]: next })}
-							/>
-						)}
-						{selectedKey === 'legal' && (
-							<LegalFields
-								locale={locale}
-								value={(draft as Record<Locale, LegalContent>)[locale]}
-								onChange={(next) => setDraft({ ...(draft as Record<Locale, LegalContent>), [locale]: next })}
-							/>
-						)}
-						{selectedKey === 'cookies' && (
-							<CookiesFields
-								locale={locale}
-								value={(draft as Record<Locale, CookiesContent>)[locale]}
-								onChange={(next) => setDraft({ ...(draft as Record<Locale, CookiesContent>), [locale]: next })}
-							/>
-						)}
-
+				<div className="stack-md">
+					{selectedKey !== 'studio' && (
 						<div className="admin-actions-bar" style={{ justifyContent: 'flex-end' }}>
-							<button type="submit" className="btn btn-primary" disabled={saving}>
-								{saving ? 'Desant…' : 'Publicar canvis'}
-							</button>
+							<div className="admin-pills" role="group" aria-label="Mode de vista">
+								{isWide && (
+									<button type="button" className="pill-btn" aria-pressed={viewMode === 'split'} onClick={() => setViewMode('split')}>
+										Dividit
+									</button>
+								)}
+								<button type="button" className="pill-btn" aria-pressed={viewMode === 'edit'} onClick={() => setViewMode('edit')}>
+									Formulari
+								</button>
+								<button type="button" className="pill-btn" aria-pressed={viewMode === 'preview'} onClick={() => setViewMode('preview')}>
+									Previsualització
+								</button>
+							</div>
 						</div>
-					</form>
+					)}
 
-					<aside className="stack-lg">
-						{seoReport && (
-							<SeoAuditPanel
-								report={seoReport}
-								onFocusField={(key) => focusPageField(key, setLocale)}
-							/>
+					<div className={selectedKey !== 'studio' && viewMode === 'split' ? 'workspace-split' : 'stack-lg'}>
+						{(selectedKey === 'studio' || viewMode !== 'preview') && (
+							<div className={selectedKey !== 'studio' && viewMode === 'split' ? 'stack-lg' : 'editor-layout'}>
+								<form className="admin-card stack-lg" onSubmit={handleSave}>
+									<div className="admin-toolbar" style={{ marginBottom: 0 }}>
+										<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>{PAGE_LABELS[selectedKey]}</h2>
+										{selectedKey !== 'studio' && (
+											<div className="admin-pills">
+												{LOCALES.map((code) => (
+													<button
+														key={code}
+														type="button"
+														className="pill-btn"
+														aria-pressed={locale === code}
+														onClick={() => setLocale(code)}
+													>
+														{LOCALE_NAMES[code]}
+													</button>
+												))}
+											</div>
+										)}
+									</div>
+
+									{selectedKey === 'studio' && (
+										<StudioFields value={draft as StudioSettings} onChange={setDraft} />
+									)}
+									{selectedKey === 'home' && (
+										<HomeFields
+											locale={locale}
+											value={(draft as Record<Locale, HomeContent>)[locale]}
+											onChange={(next) => setDraft({ ...(draft as Record<Locale, HomeContent>), [locale]: next })}
+										/>
+									)}
+									{selectedKey === 'about' && (
+										<AboutFields
+											locale={locale}
+											value={(draft as Record<Locale, AboutContent>)[locale]}
+											onChange={(next) => setDraft({ ...(draft as Record<Locale, AboutContent>), [locale]: next })}
+										/>
+									)}
+									{selectedKey === 'legal' && (
+										<LegalFields
+											locale={locale}
+											value={(draft as Record<Locale, LegalContent>)[locale]}
+											onChange={(next) => setDraft({ ...(draft as Record<Locale, LegalContent>), [locale]: next })}
+										/>
+									)}
+									{selectedKey === 'cookies' && (
+										<CookiesFields
+											locale={locale}
+											value={(draft as Record<Locale, CookiesContent>)[locale]}
+											onChange={(next) => setDraft({ ...(draft as Record<Locale, CookiesContent>), [locale]: next })}
+										/>
+									)}
+
+									<div className="admin-actions-bar" style={{ justifyContent: 'flex-end' }}>
+										<button type="submit" className="btn btn-primary" disabled={saving}>
+											{saving ? 'Desant…' : 'Publicar canvis'}
+										</button>
+									</div>
+								</form>
+
+								<aside className="stack-lg">
+									{seoReport && (
+										<SeoAuditPanel
+											report={seoReport}
+											onFocusField={handleSelectField}
+										/>
+									)}
+									{selectedKey === 'studio' && <DictionaryManager />}
+									<RevisionHistory
+										key={selectedKey}
+										entityType="page"
+										entityId={selectedKey}
+										onReverted={async () => {
+											await load(selectedKey);
+											setBanner({ text: 'Versió restaurada.', tone: 'ok' });
+										}}
+									/>
+								</aside>
+							</div>
 						)}
-						{selectedKey === 'studio' && <DictionaryManager />}
-						<RevisionHistory
-							key={selectedKey}
-							entityType="page"
-							entityId={selectedKey}
-							onReverted={async () => {
-								await load(selectedKey);
-								setBanner({ text: 'Versió restaurada.', tone: 'ok' });
-							}}
-						/>
-					</aside>
+
+						{selectedKey !== 'studio' && viewMode !== 'edit' && (
+							<aside className={viewMode === 'split' ? 'workspace-preview-sticky' : ''}>
+								<LivePreviewPane
+									snapshot={previewSnapshot}
+									routeOptions={routeOptions}
+									locale={locale}
+									onChangeLocale={setLocale}
+									activeField={activeField}
+									onSelectField={handleSelectField}
+								/>
+							</aside>
+						)}
+					</div>
 				</div>
 			)}
 		</div>
@@ -367,15 +447,15 @@ function HomeFields({ locale, value, onChange }: { locale: Locale; value: HomeCo
 			<TextField locale={locale} fieldKey="title" label="Títol de portada (salt de línia opcional)" multiline value={value.title} onChange={(title) => onChange({ ...value, title })} />
 			<TextField locale={locale} fieldKey="description" label="Descripció de portada" multiline value={value.description} onChange={(description) => onChange({ ...value, description })} />
 			<div className="grid-2">
-				<TextField locale={locale} label="Títol Galeria" value={value.galleryTitle} onChange={(galleryTitle) => onChange({ ...value, galleryTitle })} />
-				<TextField locale={locale} label="Descripció Galeria" value={value.galleryDescription} onChange={(galleryDescription) => onChange({ ...value, galleryDescription })} />
-				<TextField locale={locale} label="Títol Botiga" value={value.shopTitle} onChange={(shopTitle) => onChange({ ...value, shopTitle })} />
-				<TextField locale={locale} label="Descripció Botiga" value={value.shopDescription} onChange={(shopDescription) => onChange({ ...value, shopDescription })} />
+				<TextField locale={locale} fieldKey="galleryTitle" label="Títol Galeria" value={value.galleryTitle} onChange={(galleryTitle) => onChange({ ...value, galleryTitle })} />
+				<TextField locale={locale} fieldKey="galleryDescription" label="Descripció Galeria" value={value.galleryDescription} onChange={(galleryDescription) => onChange({ ...value, galleryDescription })} />
+				<TextField locale={locale} fieldKey="shopTitle" label="Títol Botiga" value={value.shopTitle} onChange={(shopTitle) => onChange({ ...value, shopTitle })} />
+				<TextField locale={locale} fieldKey="shopDescription" label="Descripció Botiga" value={value.shopDescription} onChange={(shopDescription) => onChange({ ...value, shopDescription })} />
 			</div>
 			<div className="grid-3">
-				<TextField locale={locale} label="Etiqueta Exposicions" value={value.exhibitionsEyebrow} onChange={(exhibitionsEyebrow) => onChange({ ...value, exhibitionsEyebrow })} />
-				<TextField locale={locale} label="Títol Exposicions" value={value.exhibitionsTitle} onChange={(exhibitionsTitle) => onChange({ ...value, exhibitionsTitle })} />
-				<TextField locale={locale} label="Descripció Exposicions" value={value.exhibitionsDescription} onChange={(exhibitionsDescription) => onChange({ ...value, exhibitionsDescription })} />
+				<TextField locale={locale} fieldKey="exhibitionsEyebrow" label="Etiqueta Exposicions" value={value.exhibitionsEyebrow} onChange={(exhibitionsEyebrow) => onChange({ ...value, exhibitionsEyebrow })} />
+				<TextField locale={locale} fieldKey="exhibitionsTitle" label="Títol Exposicions" value={value.exhibitionsTitle} onChange={(exhibitionsTitle) => onChange({ ...value, exhibitionsTitle })} />
+				<TextField locale={locale} fieldKey="exhibitionsDescription" label="Descripció Exposicions" value={value.exhibitionsDescription} onChange={(exhibitionsDescription) => onChange({ ...value, exhibitionsDescription })} />
 			</div>
 		</div>
 	);

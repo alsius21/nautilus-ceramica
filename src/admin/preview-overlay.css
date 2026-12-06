@@ -1,0 +1,51 @@
+[data-cms-field] {
+  position: relative;
+  cursor: pointer;
+  border-radius: 0.35rem;
+  transition: outline-color 140ms ease, background-color 140ms ease;
+  outline: 1.5px dashed transparent;
+  outline-offset: 4px;
+}
+
+[data-cms-field]:hover {
+  outline-color: rgba(99, 63, 86, 0.72);
+}
+
+[data-cms-field][data-cms-active='true'] {
+  outline: 2px solid #633f56;
+  outline-offset: 5px;
+}
+
+:root[data-theme='dark'] [data-cms-field]:hover {
+  outline-color: rgba(198, 173, 185, 0.78);
+}
+
+:root[data-theme='dark'] [data-cms-field][data-cms-active='true'] {
+  outline-color: #c6adb9;
+}
+
+[data-cms-field]:hover::after,
+[data-cms-field][data-cms-active='true']::after {
+  content: attr(data-cms-label);
+  position: absolute;
+  top: -0.65rem;
+  left: 0;
+  z-index: 20;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  background: #26392f;
+  color: #f7f3ea;
+  font-family: 'Archivo Variable', system-ui, sans-serif;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] [data-cms-field]:hover::after,
+:root[data-theme='dark'] [data-cms-field][data-cms-active='true']::after {
+  background: #e8e3d9;
+  color: #191d1a;
+}

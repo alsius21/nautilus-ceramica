@@ -447,3 +447,99 @@ test('trilingual spellcheck enforces field lang attributes, catches Catalan/Span
 	await page.getByRole('button', { name: 'Estudi i botiga' }).click();
 	await expect(page.getByRole('region', { name: 'Diccionari del taller' })).toContainText('EsmaltNautilus');
 });
+
+test('unified live preview iframe renders real public components across viewports/themes/locales, supports click-to-edit, isolates drafts, and matches published SSR parity', async ({ page, request }) => {
+	const consoleErrors: string[] = [];
+	const pageErrors: string[] = [];
+	page.on('console', (msg) => {
+		if (msg.type() === 'error') consoleErrors.push(msg.text());
+	});
+	page.on('pageerror', (err) => pageErrors.push(err.message));
+
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto(servers.adminOrigin);
+	await page.getByLabel('Correu').fill('zara@nautilusceramica.com');
+	await page.getByLabel('Contrasenya').fill('nautilus-test-pass-2026');
+	await page.getByRole('button', { name: 'Entrar al taller' }).click();
+	await expect(page.getByRole('heading', { name: 'Obra i Botiga' })).toBeVisible();
+
+	// 1. Draft work updates live in real preview iframe without leaking to public site
+	await page.getByRole('button', { name: '+ Nova peça' }).click();
+	await page.getByLabel('Títol (CA)').fill('Bol Esborrany Live');
+	await page.getByLabel('Descripció (CA)').fill('Text d’esborrany abans de publicar.');
+	await page.getByLabel('Slug URL (CA)').fill('bol-esborrany-live');
+	await page.getByLabel('Títol (ES)').fill('Cuenco Borrador Live');
+	await page.getByLabel('Descripció (ES)').fill('Texto en castellano antes de publicar.');
+
+	const previewFrame = page.frameLocator('iframe[title="Previsualització real de la pàgina"]');
+	await expect(previewFrame.locator('.studio-piece-intro h1')).toHaveText('Bol Esborrany Live');
+	await expect(previewFrame.locator('.studio-piece-intro')).toContainText('Text d’esborrany abans de publicar.');
+
+	// Click-to-edit inside iframe focuses the corresponding form input
+	await previewFrame.locator('.studio-piece-intro h1').click();
+	await expect(page.getByLabel('Títol (CA)')).toBeFocused();
+	await page.getByLabel('Títol (CA)').fill('Bol Clicat Des De Preview');
+	await expect(previewFrame.locator('.studio-piece-intro h1')).toHaveText('Bol Clicat Des De Preview');
+
+	// Verify responsive viewport presets change real iframe CSS width (375 / 768 / 1440)
+	const previewSection = page.locator('.preview-pane');
+	await previewSection.getByRole('button', { name: 'Mòbil 375' }).click();
+	expect(await previewFrame.locator('html').evaluate((el) => el.ownerDocument.defaultView?.innerWidth)).toBe(375);
+	await previewSection.getByRole('button', { name: 'Tauleta 768' }).click();
+	expect(await previewFrame.locator('html').evaluate((el) => el.ownerDocument.defaultView?.innerWidth)).toBe(768);
+	await previewSection.getByRole('button', { name: 'Escriptori 1440' }).click();
+	expect(await previewFrame.locator('html').evaluate((el) => el.ownerDocument.defaultView?.innerWidth)).toBe(1440);
+
+	// Switch locale & dark theme in preview
+	await previewSection.getByRole('button', { name: 'ES', exact: true }).click();
+	await expect(previewFrame.locator('.studio-piece-intro h1')).toHaveText('Cuenco Borrador Live');
+	await previewSection.getByRole('button', { name: 'Clar' }).click();
+	await expect(previewFrame.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+	// Save as draft -> public site must still return 404 and omit from sitemap-0.xml
+	await page.locator('input[type="file"]').setInputFiles({
+		name: 'draft-bowl.png',
+		mimeType: 'image/png',
+		buffer: makePngBuffer(64, 64),
+	});
+	await page.getByRole('button', { name: 'Desar esborrany' }).click();
+	await expect(page.getByRole('status')).toContainText('desada correctament');
+
+	const draftPublicRes = await request.get(`${servers.publicOrigin}/galeria/bol-esborrany-live/`);
+	expect(draftPublicRes.status()).toBe(404);
+	const sitemapXml = await (await request.get(`${servers.publicOrigin}/sitemap-0.xml`)).text();
+	expect(sitemapXml).not.toContain('bol-esborrany-live');
+
+	// 2. Edit About page with live preview and check visual/typography parity against published SSR /sobre/
+	await page.getByRole('tab', { name: 'Textos i Estudi' }).click();
+	await page.getByRole('button', { name: 'Sobre Zara' }).click();
+	await page.getByLabel('Títol', { exact: true }).fill('Sobre Zara · Paritat Visual');
+	await expect(previewFrame.locator('.studio-editorial-intro h1')).toHaveText('Sobre Zara · Paritat Visual');
+	const previewHeadingStyle = await previewFrame.locator('.studio-editorial-intro h1').evaluate((el) => {
+		const cs = getComputedStyle(el);
+		return { fontFamily: cs.fontFamily, fontWeight: cs.fontWeight };
+	});
+
+	await page.getByRole('button', { name: 'Publicar canvis' }).click();
+	await expect(page.getByRole('status')).toContainText('desat i publicat');
+
+	// Check zero horizontal overflow on admin at 1440px, 768px, and 375px
+	for (const width of [1440, 768, 375]) {
+		await page.setViewportSize({ width, height: 844 });
+		const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+		expect(overflow, `Admin overflow at width ${width}`).toBe(false);
+	}
+
+	// Verify published SSR /sobre/ matches preview heading & typography
+	await page.goto(`${servers.publicOrigin}/sobre/`);
+	await expect(page.locator('.studio-editorial-intro h1')).toHaveText('Sobre Zara · Paritat Visual');
+	const publishedHeadingStyle = await page.locator('.studio-editorial-intro h1').evaluate((el) => {
+		const cs = getComputedStyle(el);
+		return { fontFamily: cs.fontFamily, fontWeight: cs.fontWeight };
+	});
+	expect(publishedHeadingStyle.fontFamily).toBe(previewHeadingStyle.fontFamily);
+	expect(publishedHeadingStyle.fontWeight).toBe(previewHeadingStyle.fontWeight);
+
+	expect(consoleErrors).toEqual([]);
+	expect(pageErrors).toEqual([]);
+});

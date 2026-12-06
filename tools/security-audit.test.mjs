@@ -27,6 +27,10 @@ test('public dist bundle and SEO files leak zero admin/editor code or paths', as
 		'studio_dictionary',
 		'/api/admin/spellcheck',
 		'/api/admin/dictionary',
+		'LivePreviewPane',
+		'preview-entry',
+		'NAUTILUS_PREVIEW_SYNC',
+		'useAdminSnapshot',
 		'lanczosResizeRaw',
 		'computeResponsiveWidths',
 		'/api/admin/',
@@ -53,9 +57,11 @@ test('public dist bundle and SEO files leak zero admin/editor code or paths', as
 
 test('admin dist-admin build is non-indexed and registers no Service Worker', async () => {
 	const adminDir = path.join(root, 'dist-admin');
-	const indexHtml = await readFile(path.join(adminDir, 'index.html'), 'utf8');
-	assert.ok(indexHtml.includes('noindex, nofollow, noarchive, nosnippet'));
-	assert.equal(indexHtml.includes('manifest.webmanifest'), false);
+	for (const htmlFile of ['index.html', 'preview.html']) {
+		const html = await readFile(path.join(adminDir, htmlFile), 'utf8');
+		assert.ok(html.includes('noindex, nofollow, noarchive, nosnippet'), `${htmlFile} must declare noindex`);
+		assert.equal(html.includes('manifest.webmanifest'), false, `${htmlFile} must not reference manifest`);
+	}
 
 	const adminAssets = (await readdir(path.join(adminDir, 'assets'))).filter((f) => f.endsWith('.js'));
 	assert.ok(adminAssets.length > 0);
