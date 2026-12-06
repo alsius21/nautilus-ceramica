@@ -1,0 +1,16 @@
+{
+  "brandName": "nautilusceramica",
+  "contactEmail": "info@nautilusceramica.com",
+  "instagramUrl": "https://www.instagram.com/nautilceramica/",
+  "shopEnabled": true,
+  "shopDisabledTitle": {
+    "ca": "Botiga en preparació",
+    "es": "Tienda en preparación",
+    "en": "Shop coming soon"
+  },
+  "shopDisabledDescription": {
+    "ca": "La botiga encara no és pública. Hi estem treballant — els preus i les sol·licituds encara no són disponibles.",
+    "es": "La tienda todavía no es pública. Estamos trabajando en ella — los precios y las solicitudes aún no están disponibles.",
+    "en": "The shop is not public yet. We are working on it — prices and enquiries are not available yet."
+  }
+}

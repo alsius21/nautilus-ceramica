@@ -14,21 +14,18 @@ import {
 	Welcome,
 	WorkJournal,
 } from './components';
+import { useContent } from '@/lib/content';
 import { resolveRoute } from './routes';
-import { PageEditor, PieceEditor } from './editor';
 import { syncDocumentMeta } from './seo';
 
 export default function App() {
 	const { pathname } = useLocation();
-	const route = resolveRoute(pathname);
+	const snapshot = useContent();
+	const route = resolveRoute(pathname, snapshot);
 	useEffect(() => {
-		syncDocumentMeta(pathname);
-	}, [pathname]);
+		syncDocumentMeta(pathname, snapshot);
+	}, [pathname, snapshot]);
 	switch (route.kind) {
-		case 'pieceEditor':
-			return <PieceEditor locale={route.locale} work={route.work} />;
-		case 'pageEditor':
-			return <PageEditor locale={route.locale} page={route.page} />;
 		case 'home':
 			return <Welcome locale={route.locale} />;
 		case 'gallery':

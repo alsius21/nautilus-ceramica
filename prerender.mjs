@@ -154,11 +154,9 @@ await writeFile(
 	`<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${new URL('sitemap-0.xml', siteUrl)}</loc></sitemap></sitemapindex>`,
 );
 
-const editorPaths = locales.map((locale) => `${base.slice(0, -1)}${localizedPrefix(locale)}/${t(locale, 'editor.path')}/`);
 await writeFile(
 	path.join(root, 'robots.txt'),
-	['User-agent: *', 'Allow: /', ...editorPaths.map((route) => `Disallow: ${route}`),
-		'', `Sitemap: ${new URL('sitemap-index.xml', siteUrl)}`, ''].join('\n'),
+	['User-agent: *', 'Allow: /', '', `Sitemap: ${new URL('sitemap-index.xml', siteUrl)}`, ''].join('\n'),
 );
 
 // Cloudflare Static Assets HTTP security & cache headers (_headers).
@@ -197,6 +195,14 @@ const headersFile = [
 	'',
 ].join('\n');
 await writeFile(path.join(root, '_headers'), headersFile);
+
+const generatedDir = path.resolve('workers', 'site', 'generated');
+await mkdir(generatedDir, { recursive: true });
+await writeFile(
+	path.join(generatedDir, 'asset-manifest.mjs'),
+	`export const assetManifest = ${JSON.stringify({ js, css, csp }, null, 2)};\n`,
+	'utf8',
+);
 
 // Service worker — lean app-shell precache + on-demand runtime caching.
 const { generateSW } = await import('workbox-build');

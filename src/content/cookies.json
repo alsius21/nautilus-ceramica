@@ -13,7 +13,7 @@
     },
     "s3": {
       "title": "Dades del formulari de sol·licitud",
-      "body": "Mentre navegues pel web no recollim cap dada personal. Només si decideixes enviar el formulari de sol·licitud de peces rebem a info@nautilusceramica.com el teu nom, el teu correu electrònic, les peces seleccionades i el teu missatge, exclusivament per respondre’t sobre disponibilitat i enviament. No fem llistes comercials ni cedim aquestes dades a tercers amb finalitats de màrqueting."
+      "body": "Mentre navegues pel web no recollim cap dada personal. Només si decideixes enviar el formulari de sol·licitud de peces registrem el teu nom, el teu correu electrònic, les peces seleccionades i el teu missatge a la base de dades segura de l’estudi (Cloudflare D1) i enviem l’avís a info@nautilusceramica.com, exclusivament per gestionar la resposta sobre disponibilitat i enviament i verificar l’entrega del correu. Les dades es conserven com a màxim 12 mesos i s’anonimitzen immediatament si en sol·licites la supressió. No fem llistes comercials ni cedim informació a tercers per a màrqueting."
     },
     "s4": {
       "title": "Enllaços externs",
@@ -39,7 +39,7 @@
     },
     "s3": {
       "title": "Datos del formulario de solicitud",
-      "body": "Mientras navegas por el sitio no recogemos ningún dato personal. Solo si decides enviar el formulario de solicitud de piezas recibimos en info@nautilusceramica.com tu nombre, tu correo electrónico, las piezas seleccionadas y tu mensaje, exclusivamente para responderte sobre disponibilidad y envío. No elaboramos listas comerciales ni cedemos estos datos a terceros con fines de marketing."
+      "body": "Mientras navegas por el sitio no recogemos ningún dato personal. Solo si decides enviar el formulario de solicitud de piezas registramos tu nombre, tu correo electrónico, las piezas seleccionadas y tu mensaje en la base de datos segura del estudio (Cloudflare D1) y enviamos el aviso a info@nautilusceramica.com, exclusivamente para gestionar la respuesta sobre disponibilidad y envío y verificar la entrega del correo. Los datos se conservan un máximo de 12 meses y se anonimizan de inmediato si solicitas su supresión. No elaboramos listas comerciales ni cedemos información a terceros con fines de marketing."
     },
     "s4": {
       "title": "Enlaces externos",
@@ -65,7 +65,7 @@
     },
     "s3": {
       "title": "Request form data",
-      "body": "While you browse the site we collect no personal data. Only if you choose to submit the piece request form do we receive at info@nautilusceramica.com your name, email address, selected pieces and message, solely to reply regarding availability and shipping. We do not build mailing lists or share this information with third parties for marketing."
+      "body": "While you browse the site we collect no personal data. Only if you choose to submit the piece request form do we record your name, email address, selected pieces and message in our studio database (Cloudflare D1) and send the notification to info@nautilusceramica.com, solely to manage your enquiry about availability and shipping and verify email delivery. Records are retained for up to 12 months and erased immediately on request. We do not build mailing lists or share information with third parties for marketing."
     },
     "s4": {
       "title": "External links",

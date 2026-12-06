@@ -1,7 +1,7 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "nautilus-ceramica",
-	"main": "workers/inquiry/src/index.mjs",
+	"main": "workers/site/src/index.mjs",
 	"compatibility_date": "2026-12-01",
 	"routes": [
 		{
@@ -11,9 +11,36 @@
 	],
 	"assets": {
 		"directory": "./dist",
+		"binding": "ASSETS",
 		"not_found_handling": "404-page",
-		"run_worker_first": ["/api/*"]
+		"run_worker_first": [
+			"/*",
+			"!/assets/*",
+			"!/images/*",
+			"!/og/*",
+			"!/sw.js",
+			"!/manifest.webmanifest",
+			"!/*.svg",
+			"!/*.png",
+			"!/*.ico",
+			"!/*.jpg",
+			"!/*.webp"
+		]
 	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "nautilus-cms",
+			"database_id": "22b68056-3a62-44f2-924e-45a7f0f08f3e",
+			"migrations_dir": "migrations"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "MEDIA",
+			"bucket_name": "nautilus-media"
+		}
+	],
 	"send_email": [
 		{
 			"name": "EMAIL"

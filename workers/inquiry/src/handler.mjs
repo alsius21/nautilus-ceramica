@@ -1,3 +1,13 @@
+import {
+	buildRawMimeEmail,
+	checkDurableRateLimit,
+	createInquiryRecord,
+	deliverInquiryEmail,
+	hashIp,
+	sanitizeHeaderValue,
+	sendEmailDirect,
+} from '../../shared/inquiry-outbox.mjs';
+
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const MAX_BODY_BYTES = 16 * 1024;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -11,7 +21,7 @@ const DEFAULT_ALLOWED_ORIGINS = [
 const EMAIL_PATTERN = /^[^\s@<>,"]+@[^\s@<>,"]+\.[^\s@<>,"]{2,}$/;
 const ipBuckets = new Map();
 
-function checkRateLimit(ip, now = Date.now()) {
+function checkMemoryRateLimit(ip, now = Date.now()) {
 	if (!ip) return true;
 	if (ipBuckets.size > 500) {
 		for (const [key, timestamps] of ipBuckets) {
@@ -31,61 +41,14 @@ export function resetRateLimits() {
 	ipBuckets.clear();
 }
 
+export { buildRawMimeEmail };
+
 function parseCsv(value, fallback = []) {
 	if (typeof value !== 'string' || !value.trim()) return fallback;
 	return value
 		.split(',')
 		.map((entry) => entry.trim().replace(/\/+$/, ''))
 		.filter(Boolean);
-}
-
-function sanitizeHeaderValue(value) {
-	return String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
-}
-
-function encodeMimeWord(value) {
-	const clean = sanitizeHeaderValue(value);
-	const bytes = new TextEncoder().encode(clean);
-	let binary = '';
-	for (const byte of bytes) binary += String.fromCharCode(byte);
-	return `=?UTF-8?B?${btoa(binary)}?=`;
-}
-
-function encodeBase64Body(text) {
-	const normalized = String(text ?? '').replace(/\r?\n/g, '\r\n');
-	const bytes = new TextEncoder().encode(normalized);
-	let binary = '';
-	for (const byte of bytes) binary += String.fromCharCode(byte);
-	const encoded = btoa(binary);
-	return encoded.match(/.{1,76}/g)?.join('\r\n') ?? '';
-}
-
-function formatDisplayName(name) {
-	const clean = sanitizeHeaderValue(name).replace(/["\\]/g, '');
-	return clean ? `${encodeMimeWord(clean)} ` : '';
-}
-
-export function buildRawMimeEmail({ fromEmail, fromName = 'Nautilus Ceramica', toEmail, replyToEmail, replyToName, subject, text }) {
-	const safeFrom = sanitizeHeaderValue(fromEmail);
-	const safeTo = sanitizeHeaderValue(toEmail);
-	const safeReplyTo = sanitizeHeaderValue(replyToEmail);
-	const domain = safeFrom.split('@')[1] || 'nautilusceramica.com';
-	const messageId = `<${crypto.randomUUID()}@${domain}>`;
-	const date = new Date().toUTCString();
-
-	const headers = [
-		`From: ${formatDisplayName(fromName)}<${safeFrom}>`,
-		`To: <${safeTo}>`,
-		`Reply-To: ${formatDisplayName(replyToName)}<${safeReplyTo}>`,
-		`Subject: ${encodeMimeWord(subject)}`,
-		`Date: ${date}`,
-		`Message-ID: ${messageId}`,
-		'MIME-Version: 1.0',
-		'Content-Type: text/plain; charset=UTF-8',
-		'Content-Transfer-Encoding: base64',
-	];
-
-	return `${headers.join('\r\n')}\r\n\r\n${encodeBase64Body(text)}\r\n`;
 }
 
 function corsHeaders(origin, allowedOrigins) {
@@ -173,7 +136,6 @@ function normalizeLocale(value) {
 
 export async function handleInquiryRequest(request, env = {}, deps = {}) {
 	const fetchImpl = deps.fetch ?? globalThis.fetch;
-	const createEmailMessage = deps.createEmailMessage;
 	const allowedOrigins = parseCsv(env.ALLOWED_ORIGINS, DEFAULT_ALLOWED_ORIGINS);
 	const rawOrigin = request.headers.get('Origin');
 	const origin = rawOrigin ? rawOrigin.trim().replace(/\/+$/, '') : '';
@@ -201,7 +163,13 @@ export async function handleInquiryRequest(request, env = {}, deps = {}) {
 	}
 
 	const clientIp = request.headers.get('CF-Connecting-IP') || '';
-	if (!checkRateLimit(clientIp)) {
+	const ipHash = clientIp ? await hashIp(clientIp, env.IP_HASH_SALT || '') : '';
+	if (env.DB && ipHash) {
+		const rateResult = await checkDurableRateLimit(env.DB, `inquiry:${ipHash}`, RATE_MAX_REQUESTS, RATE_WINDOW_MS);
+		if (!rateResult.allowed) {
+			return jsonResponse({ ok: false, error: 'rate_limited' }, 429, cors);
+		}
+	} else if (!checkMemoryRateLimit(clientIp)) {
 		return jsonResponse({ ok: false, error: 'rate_limited' }, 429, cors);
 	}
 
@@ -267,53 +235,38 @@ export async function handleInquiryRequest(request, env = {}, deps = {}) {
 		return jsonResponse({ ok: false, error: 'turnstile_hostname_mismatch' }, 403, cors);
 	}
 
-	const fromEmail = sanitizeHeaderValue(env.INQUIRY_FROM_EMAIL || 'info@nautilusceramica.com');
-	const toEmail = sanitizeHeaderValue(env.INQUIRY_TO_EMAIL || 'info@nautilusceramica.com');
-	if (!env.EMAIL || typeof env.EMAIL.send !== 'function') {
-		return jsonResponse({ ok: false, error: 'email_binding_missing' }, 500, cors);
+	if (env.DB) {
+		const record = await createInquiryRecord(env.DB, {
+			locale,
+			name,
+			email,
+			pieces,
+			message,
+			ipHash,
+			origin,
+			turnstileHostname: verifyResult.hostname ?? null,
+		});
+		const delivery = await deliverInquiryEmail(env.DB, env, deps, record, 'public');
+		if (!delivery.ok) {
+			return jsonResponse(
+				{
+					ok: false,
+					error: delivery.code === 'EMAIL_BINDING_MISSING' ? 'email_binding_missing' : 'email_send_failed',
+					inquiryId: record.id,
+				},
+				delivery.code === 'EMAIL_BINDING_MISSING' ? 500 : 502,
+				cors,
+			);
+		}
+		return jsonResponse({ ok: true, inquiryId: record.id }, 200, cors);
 	}
 
-	const shortPieces = sanitizeHeaderValue(pieces).slice(0, 90);
-	const subject = `[Nautilus] Sol·licitud — ${shortPieces}`;
-	const textLines = [
-		'Nova sol·licitud de peces a Nautilus Ceramica',
-		'---------------------------------------------',
-		`Nom: ${name}`,
-		`Correu: ${email}`,
-		`Idioma: ${locale.toUpperCase()}`,
-		`Peces seleccionades: ${pieces}`,
-		'',
-		'Missatge:',
-		message || '(Sense missatge addicional)',
-		'',
-		'---',
-		`Enviat el ${new Date().toISOString()}`,
-	];
-	const text = textLines.join('\n');
-
 	try {
-		try {
-			await env.EMAIL.send({
-				from: `Nautilus Ceramica <${fromEmail}>`,
-				to: toEmail,
-				replyTo: email,
-				subject,
-				text,
-			});
-		} catch (primaryErr) {
-			if (typeof createEmailMessage !== 'function') throw primaryErr;
-			const rawMime = buildRawMimeEmail({
-				fromEmail,
-				fromName: 'Nautilus Ceramica',
-				toEmail,
-				replyToEmail: email,
-				replyToName: name,
-				subject,
-				text,
-			});
-			await env.EMAIL.send(createEmailMessage(fromEmail, toEmail, rawMime));
-		}
+		await sendEmailDirect(env, deps, { name, email, locale, pieces, message });
 	} catch (error) {
+		if (error?.code === 'EMAIL_BINDING_MISSING') {
+			return jsonResponse({ ok: false, error: 'email_binding_missing' }, 500, cors);
+		}
 		console.error('[inquiry-worker] Email send failed:', error);
 		return jsonResponse({ ok: false, error: 'email_send_failed' }, 502, cors);
 	}

@@ -38,7 +38,7 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Build
+      - name: Build public site & Worker SSR bundle
         run: pnpm build
         env:
           VITE_SITE_URL: ${{ vars.VITE_SITE_URL || 'https://nautilusceramica.com/' }}
@@ -46,8 +46,18 @@ jobs:
           PUBLIC_INQUIRY_ENDPOINT: ${{ vars.PUBLIC_INQUIRY_ENDPOINT || '/api/inquiry' }}
           PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY || '0x4AAAAAAGhBwhpN0MSssNUo' }}
 
-      - name: Deploy to Cloudflare Workers
+      - name: Deploy public site to Cloudflare Workers
         if: env.CLOUDFLARE_API_TOKEN != ''
-        run: pnpm dlx wrangler deploy
+        run: pnpm exec wrangler deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || '' }}
+
+      - name: Build admin app
+        if: env.CLOUDFLARE_API_TOKEN != '' && vars.CLOUDFLARE_ADMIN_ENABLED == 'true'
+        run: pnpm build:admin
+
+      - name: Deploy admin worker to Cloudflare
+        if: env.CLOUDFLARE_API_TOKEN != '' && vars.CLOUDFLARE_ADMIN_ENABLED == 'true'
+        run: pnpm exec wrangler deploy --config workers/admin/wrangler.jsonc
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || '' }}

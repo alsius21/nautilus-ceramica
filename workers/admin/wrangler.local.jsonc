@@ -1,0 +1,33 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "nautilus-ceramica-admin-local",
+	"main": "src/index.mjs",
+	"compatibility_date": "2026-12-01",
+	"assets": {
+		"directory": "../../dist-admin",
+		"run_worker_first": ["/*"]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "nautilus-cms",
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "../../migrations"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "MEDIA",
+			"bucket_name": "nautilus-media"
+		}
+	],
+	"send_email": [
+		{
+			"name": "EMAIL"
+		}
+	],
+	"vars": {
+		"INQUIRY_FROM_EMAIL": "info@nautilusceramica.com",
+		"ALLOWED_ADMIN_ORIGINS": "http://localhost:5174,http://127.0.0.1:8788,https://admin.nautilusceramica.com"
+	}
+}
