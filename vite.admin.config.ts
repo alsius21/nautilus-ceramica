@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite-plus';
 import { loadEnv } from 'vite';
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,7 @@ export default defineConfig(({ mode }) => {
 		publicDir: false,
 		plugins: [
 			react(),
+			tailwindcss(),
 			{
 				name: 'nautilus-admin-output',
 				configureServer(server) {

@@ -1,16 +1,19 @@
 import React, { useCallback } from 'react';
+import { cn } from './utils';
 
 export function AdminDialog({
 	open,
 	onClose,
 	ariaLabel,
 	variant,
+	className,
 	children,
 }: {
 	open: boolean;
 	onClose: () => void;
 	ariaLabel: string;
 	variant: 'modal' | 'drawer' | 'popover';
+	className?: string;
 	children: React.ReactNode;
 }) {
 	const dialogRef = useCallback((dialog: HTMLDialogElement | null) => {
@@ -33,7 +36,7 @@ export function AdminDialog({
 	return (
 		<dialog
 			ref={dialogRef}
-			className={`studio-dialog studio-dialog--${variant}`}
+			className={cn(`studio-dialog studio-dialog--${variant}`, className)}
 			aria-label={ariaLabel}
 			onCancel={(event) => {
 				event.preventDefault();
