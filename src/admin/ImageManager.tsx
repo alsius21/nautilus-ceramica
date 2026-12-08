@@ -1,9 +1,14 @@
 import React, { useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Crop, ImagePlus, Trash2 } from 'lucide-react';
 import type { ContentImage, LocalizedText } from '@/lib/content';
 import { previewImageSrc, uploadMedia } from './api';
 import { processImageVariants, type ProcessedMediaVariants } from './media-processor';
 import { SpellcheckField } from './SpellcheckField';
 import { AdminDialog } from './ui/AdminDialog';
+import { Alert } from './ui/alert';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { SegmentedControl, SegmentedOption } from './ui/segmented-control';
 
 export type EditablePhoto = {
 	uid: string;
@@ -152,7 +157,7 @@ export function ImageManager({
 			const target = index + dir;
 			if (target < 0 || target >= current.length) return current;
 			const copy = [...current];
-			[copy[index], copy[target]] = [copy[target], copy[index]];
+			[copy[index], copy[target]] = [copy[target]!, copy[index]!];
 			return copy;
 		});
 	};
@@ -194,9 +199,9 @@ export function ImageManager({
 	};
 
 	return (
-		<div className="stack-md">
+		<div className="space-y-4">
 			<label
-				className="dropzone"
+				className="relative grid place-items-center gap-1.5 rounded-xl border-2 border-dashed border-border bg-background/70 px-4 py-6 text-center cursor-pointer transition-colors hover:border-accent hover:bg-muted/40"
 				onDragOver={(e) => e.preventDefault()}
 				onDrop={(e) => {
 					e.preventDefault();
@@ -207,46 +212,57 @@ export function ImageManager({
 					type="file"
 					accept="image/*"
 					multiple
+					className="sr-only"
 					onChange={(e) => {
 						addFiles(e.target.files);
 						e.currentTarget.value = '';
 					}}
 				/>
-				<strong>Afegir fotografies</strong>
-				<span className="field-hint">WebP/JPEG/PNG · Es generaran automàticament variants WebP i targeta OG 1200×630.</span>
+				<ImagePlus className="size-6 text-muted-foreground" aria-hidden="true" />
+				<span className="text-sm font-semibold text-foreground">Afegir fotografies</span>
+				<span className="text-xs text-muted-foreground">
+					WebP/JPEG/PNG · Es generaran automàticament variants WebP i targeta OG 1200×630.
+				</span>
 			</label>
 
-			<ul className="photo-list">
+			<ul className="space-y-3 m-0 p-0 list-none">
 				{photos.map((photo, index) => (
-					<li className="photo-item" key={photo.uid}>
-						<img src={photo.previewUrl} alt="" />
-						<div className="stack-sm">
-							<div className="work-row-meta">
-								{index === 0 && <span className="tag" data-tone="published">Portada</span>}
-								{photo.cropped && <span className="tag">Retallada</span>}
+					<li
+						className="photo-item grid grid-cols-1 gap-3.5 rounded-xl border border-border bg-background/80 p-3.5 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto] sm:items-start"
+						key={photo.uid}
+					>
+						<img
+							src={photo.previewUrl}
+							alt=""
+							className="size-20 sm:size-[5.5rem] rounded-lg border border-border object-cover bg-muted"
+						/>
+						<div className="min-w-0 space-y-3">
+							<div className="flex flex-wrap items-center gap-1.5">
+								{index === 0 && <Badge variant="published">Portada</Badge>}
+								{photo.cropped && <Badge variant="accent">Retallada</Badge>}
 								{photo.variants && (
 									<>
-										<span className="tag">{photo.variants.width}×{photo.variants.height} px</span>
+										<Badge variant="outline" className="tabular-nums">{photo.variants.width}×{photo.variants.height} px</Badge>
 										{photo.variants.variants.length > 0 && (
-											<span className="tag">
+											<Badge variant="outline" className="tabular-nums">
 												{photo.variants.variants.map((v) => `${v.width}w`).join(' · ')} · {photo.variants.width}w · OG
-											</span>
+											</Badge>
 										)}
-										<span className="tag">{Math.round(photo.variants.totalBytes / 1024)} KB</span>
+										<Badge variant="outline" className="tabular-nums">{Math.round(photo.variants.totalBytes / 1024)} KB</Badge>
 									</>
 								)}
 								{photo.existing?.width && !photo.variants && (
 									<>
-										<span className="tag">{photo.existing.width}×{photo.existing.height} px</span>
+										<Badge variant="outline" className="tabular-nums">{photo.existing.width}×{photo.existing.height} px</Badge>
 										{photo.existing.variants && photo.existing.variants.length > 0 && (
-											<span className="tag">
+											<Badge variant="outline" className="tabular-nums">
 												{photo.existing.variants.map((v) => `${v.width}w`).join(' · ')} · {photo.existing.width}w
-											</span>
+											</Badge>
 										)}
 									</>
 								)}
 							</div>
-							<div className="grid-3">
+							<div className="grid grid-cols-1 md:grid-cols-3 gap-3">
 								<SpellcheckField
 									label="Alt (CA)"
 									locale="ca"
@@ -276,31 +292,33 @@ export function ImageManager({
 								/>
 							</div>
 							<div>
-								<button type="button" className="btn btn-quiet" onClick={() => openCrop(photo)}>
+								<Button variant="ghost" size="sm" onClick={() => openCrop(photo)}>
+									<Crop className="size-3.5" aria-hidden="true" />
 									{photo.cropped ? 'Tornar a retallar' : 'Retallar'}
-								</button>
+								</Button>
 							</div>
 						</div>
-						<div className="photo-item-actions stack-sm">
-							<button type="button" className="btn btn-icon" disabled={index === 0} aria-label="Pujar foto" onClick={() => movePhoto(index, -1)}>↑</button>
-							<button type="button" className="btn btn-icon" disabled={index === photos.length - 1} aria-label="Baixar foto" onClick={() => movePhoto(index, 1)}>↓</button>
-							<button type="button" className="btn btn-icon btn-danger" aria-label="Treure foto" onClick={() => removePhoto(index)}>×</button>
+						<div className="flex sm:flex-col items-center gap-1.5">
+							<Button variant="outline" size="icon-sm" disabled={index === 0} aria-label="Pujar foto" onClick={() => movePhoto(index, -1)}>
+								<ArrowUp className="size-3.5" aria-hidden="true" />
+							</Button>
+							<Button variant="outline" size="icon-sm" disabled={index === photos.length - 1} aria-label="Baixar foto" onClick={() => movePhoto(index, 1)}>
+								<ArrowDown className="size-3.5" aria-hidden="true" />
+							</Button>
+							<Button variant="destructive" size="icon-sm" aria-label="Treure foto" onClick={() => removePhoto(index)}>
+								<Trash2 className="size-3.5" aria-hidden="true" />
+							</Button>
 						</div>
 					</li>
 				))}
 			</ul>
 
-			<AdminDialog
-				open={Boolean(crop)}
-				onClose={() => setCrop(null)}
-				ariaLabel="Retallar imatge"
-				variant="modal"
-			>
+			<AdminDialog open={Boolean(crop)} onClose={() => setCrop(null)} ariaLabel="Retallar imatge" variant="modal">
 				{crop && (
-					<div className="crop-dialog">
-						<div className="admin-toolbar" style={{ marginBottom: 0 }}>
-							<h3 style={{ margin: 0, fontFamily: 'var(--display)', fontSize: '1.5rem', fontWeight: 400 }}>Retallar imatge</h3>
-							<div className="admin-pills">
+					<div className="w-full max-h-[90dvh] overflow-auto rounded-2xl border border-border bg-card p-5 shadow-xl space-y-4">
+						<div className="flex flex-wrap items-center justify-between gap-3">
+							<h3 className="font-display text-2xl font-normal m-0">Retallar imatge</h3>
+							<SegmentedControl aria-label="Relació d'aspecte">
 								{[
 									[0, 'Lliure'],
 									[1, '1:1'],
@@ -308,17 +326,15 @@ export function ImageManager({
 									[0.75, '3:4'],
 									[1.7778, '16:9'],
 								].map(([aspect, label]) => (
-									<button
+									<SegmentedOption
 										key={String(aspect)}
-										type="button"
-										className="pill-btn"
-										aria-pressed={crop.aspect === Number(aspect)}
+										active={crop.aspect === Number(aspect)}
 										onClick={() => setCrop((curr) => (curr ? resetCrop({ ...curr, aspect: Number(aspect) }) : curr))}
 									>
 										{label}
-									</button>
+									</SegmentedOption>
 								))}
-							</div>
+							</SegmentedControl>
 						</div>
 						<div className="crop-stage">
 							<div className="crop-frame">
@@ -376,12 +392,12 @@ export function ImageManager({
 								</div>
 							</div>
 						</div>
-						{cropError && <p className="status-banner" data-tone="error" role="alert">{cropError}</p>}
-						<div className="admin-actions-bar" style={{ justifyContent: 'flex-end' }}>
-							<button type="button" className="btn" onClick={() => setCrop(null)}>Cancel·lar</button>
-							<button type="button" className="btn btn-primary" disabled={cropBusy} onClick={applyCrop}>
+						{cropError && <Alert tone="error">{cropError}</Alert>}
+						<div className="flex items-center justify-end gap-2">
+							<Button variant="outline" onClick={() => setCrop(null)}>Cancel·lar</Button>
+							<Button variant="default" disabled={cropBusy} onClick={applyCrop}>
 								{cropBusy ? 'Processant…' : 'Aplicar retall'}
-							</button>
+							</Button>
 						</div>
 					</div>
 				)}

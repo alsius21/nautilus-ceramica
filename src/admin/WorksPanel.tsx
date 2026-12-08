@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Plus } from 'lucide-react';
 import type { ContentLifecycleStatus, ShopStatus, WorkContent } from '@/lib/content';
 import {
 	useDeleteRedirectMutation,
@@ -12,6 +13,8 @@ import { LIFECYCLE_LABELS, SHOP_STATUS_LABELS } from './features/works/constants
 import { RedirectsCard } from './features/works/RedirectsCard';
 import { WorkForm } from './features/works/WorkForm';
 import { WorksList } from './features/works/WorksList';
+import { Alert } from './ui/alert';
+import { Button } from './ui/button';
 
 type FormMode = { kind: 'list' } | { kind: 'edit'; work?: WorkContent };
 
@@ -101,22 +104,24 @@ export function WorksPanel() {
 	const activeBanner = statusBanner ?? (loadError ? { text: loadError, tone: 'error' as const } : null);
 
 	return (
-		<div className="stack-lg">
-			<div className="admin-toolbar">
-				<div>
-					<h1 className="admin-title">Obra i Botiga</h1>
-					<p className="admin-subtitle">Afegeix peces, actualitza disponibilitat des del taller i ordena el catàleg.</p>
+		<div className="space-y-6">
+			<div className="flex flex-wrap items-end justify-between gap-4">
+				<div className="space-y-1">
+					<h1 className="font-display text-3xl sm:text-4xl font-normal tracking-tight text-foreground m-0">
+						Obra i Botiga
+					</h1>
+					<p className="text-sm text-muted-foreground m-0">
+						Afegeix peces, actualitza disponibilitat des del taller i ordena el catàleg.
+					</p>
 				</div>
-				<button type="button" className="btn btn-primary" onClick={() => setMode({ kind: 'edit' })}>
-					+ Nova peça
-				</button>
+				<Button variant="default" onClick={() => setMode({ kind: 'edit' })}>
+					<Plus className="size-4" aria-hidden="true" />
+					<span className="sr-only">+ </span>
+					Nova peça
+				</Button>
 			</div>
 
-			{activeBanner && (
-				<p className="status-banner" data-tone={activeBanner.tone} role="status" aria-live="polite">
-					{activeBanner.text}
-				</p>
-			)}
+			{activeBanner && <Alert tone={activeBanner.tone}>{activeBanner.text}</Alert>}
 
 			<WorksList
 				works={works}

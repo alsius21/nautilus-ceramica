@@ -24,6 +24,7 @@ test('decomposed public and admin modules obey line-count and useState ceilings'
 		'src/components',
 		'src/features',
 		'src/admin/features/works',
+		'src/admin/features/exhibitions',
 		'src/admin/features/studio',
 		'src/admin/ui',
 		'src/admin/queries',
