@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import {
 	defaultSnapshot,
 	type AboutContent,
@@ -42,27 +42,43 @@ export function useAdminSnapshot(): SiteSnapshot {
 	}, [works, exhibitions, pages]);
 }
 
+const WIDE_MEDIA_QUERY = '(min-width: 1180px)';
+
+function subscribeWideViewport(onStoreChange: () => void): () => void {
+	if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+		return () => {};
+	}
+	const mq = window.matchMedia(WIDE_MEDIA_QUERY);
+	mq.addEventListener('change', onStoreChange);
+	return () => mq.removeEventListener('change', onStoreChange);
+}
+
+function getWideViewportSnapshot(): boolean {
+	if (typeof window === 'undefined') return true;
+	if (typeof window.matchMedia === 'function') {
+		return window.matchMedia(WIDE_MEDIA_QUERY).matches;
+	}
+	return window.innerWidth >= 1180;
+}
+
+function getWideViewportServerSnapshot(): boolean {
+	return true;
+}
+
 export function useWorkspaceViewMode(): {
 	isWide: boolean;
 	viewMode: WorkspaceViewMode;
 	setViewMode: (mode: WorkspaceViewMode) => void;
 } {
-	const [isWide, setIsWide] = useState(() =>
-		typeof window !== 'undefined' ? window.innerWidth >= 1180 : true,
+	const isWide = useSyncExternalStore(
+		subscribeWideViewport,
+		getWideViewportSnapshot,
+		getWideViewportServerSnapshot,
 	);
-	const [viewMode, setViewMode] = useState<WorkspaceViewMode>(() =>
-		typeof window !== 'undefined' && window.innerWidth < 1180 ? 'edit' : 'split',
-	);
+	const [preferredMode, setPreferredMode] = useState<WorkspaceViewMode | null>(null);
+	const viewMode: WorkspaceViewMode = !isWide
+		? (preferredMode === 'preview' ? 'preview' : 'edit')
+		: (preferredMode ?? 'split');
 
-	useEffect(() => {
-		const onResize = () => {
-			const wide = window.innerWidth >= 1180;
-			setIsWide(wide);
-			setViewMode((curr) => (!wide && curr === 'split' ? 'edit' : curr));
-		};
-		window.addEventListener('resize', onResize);
-		return () => window.removeEventListener('resize', onResize);
-	}, []);
-
-	return { isWide, viewMode, setViewMode };
+	return { isWide, viewMode, setViewMode: setPreferredMode };
 }

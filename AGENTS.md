@@ -20,6 +20,15 @@ This is an artistic portfolio and studio website for Nautilus Ceramica. Taste, r
 - Maintain semantic HTML, accessible controls, descriptive metadata, and meaningful image alt text so the work can be found and understood by artists, collectors, and search engines.
 - Validate changes on narrow mobile, tablet, and wide desktop layouts, including slow-loading media and keyboard navigation where relevant.
 
+## React & Effect Discipline
+
+- Do **not** use `useEffect` unless it is the only standard, well-established option for synchronizing with an external imperative system (imperative DOM APIs like `<dialog>.showModal()`, `focus()`, `window.scrollTo()`, `ResizeObserver`, `iframe` `postMessage`, or third-party widget scripts).
+- Never use `useEffect` for:
+  - Data fetching or mutations (use `@tanstack/react-query` in admin).
+  - Derived state or prop/route mirroring (compute during render or reset via `key`).
+  - Browser media queries or `localStorage` subscriptions (use `useSyncExternalStore`).
+  - User-triggered side effects (run them directly inside event handlers or React 19 `useActionState`).
+
 ## Documentation
 
 Consult the React, Vite+ and React Router documentation before changing routing,

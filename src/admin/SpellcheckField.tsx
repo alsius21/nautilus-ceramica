@@ -1,29 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import type { Locale } from '@/i18n';
+import type { DictionaryTerm, SpellcheckMatch } from './api';
 import {
-	addDictionaryTermApi,
-	checkSpelling,
-	deleteDictionaryTermApi,
-	listDictionary,
-	type DictionaryTerm,
-	type SpellcheckMatch,
-} from './api';
-
-type DictionaryContextValue = {
-	terms: DictionaryTerm[];
-	loading: boolean;
-	addTerm: (term: string, locale?: 'all' | Locale, notes?: string) => Promise<void>;
-	removeTerm: (term: string) => Promise<void>;
-	refresh: () => Promise<void>;
-};
-
-const DictionaryContext = createContext<DictionaryContextValue>({
-	terms: [],
-	loading: false,
-	addTerm: async () => {},
-	removeTerm: async () => {},
-	refresh: async () => {},
-});
+	useAddDictionaryTermMutation,
+	useDeleteDictionaryTermMutation,
+	useDictionaryQuery,
+	useSpellcheckQuery,
+} from './queries/spellcheck';
 
 function normalizeToken(raw: string): string {
 	return raw
@@ -45,47 +28,39 @@ function isTermInDictionary(token: string, terms: readonly DictionaryTerm[], loc
 }
 
 export function DictionaryProvider({ children }: { children: React.ReactNode }) {
-	const [terms, setTerms] = useState<DictionaryTerm[]>([]);
-	const [loading, setLoading] = useState(false);
-
-	const refresh = useCallback(async () => {
-		setLoading(true);
-		try {
-			setTerms(await listDictionary());
-		} catch {
-			/* Keep non-blocking on network errors */
-		} finally {
-			setLoading(false);
-		}
-	}, []);
-
-	useEffect(() => {
-		void refresh();
-	}, [refresh]);
-
-	const addTerm = useCallback(async (term: string, locale: 'all' | Locale = 'all', notes = '') => {
-		const entry = await addDictionaryTermApi(term, locale, notes);
-		setTerms((curr) => {
-			const without = curr.filter((t) => t.term.toLocaleLowerCase() !== entry.term.toLocaleLowerCase());
-			return [...without, entry].sort((a, b) => a.term.localeCompare(b.term));
-		});
-	}, []);
-
-	const removeTerm = useCallback(async (term: string) => {
-		await deleteDictionaryTermApi(term);
-		setTerms((curr) => curr.filter((t) => t.term !== term));
-	}, []);
-
-	const value = useMemo(
-		() => ({ terms, loading, addTerm, removeTerm, refresh }),
-		[terms, loading, addTerm, removeTerm, refresh],
-	);
-
-	return <DictionaryContext.Provider value={value}>{children}</DictionaryContext.Provider>;
+	return <>{children}</>;
 }
 
 export function useDictionary() {
-	return useContext(DictionaryContext);
+	const query = useDictionaryQuery();
+	const addMutation = useAddDictionaryTermMutation();
+	const deleteMutation = useDeleteDictionaryTermMutation();
+
+	const addTerm = useCallback(
+		async (term: string, locale: 'all' | Locale = 'all', notes = '') => {
+			await addMutation.mutateAsync({ term, locale, notes });
+		},
+		[addMutation],
+	);
+
+	const removeTerm = useCallback(
+		async (term: string) => {
+			await deleteMutation.mutateAsync(term);
+		},
+		[deleteMutation],
+	);
+
+	const refresh = useCallback(async () => {
+		await query.refetch();
+	}, [query]);
+
+	return {
+		terms: query.data ?? [],
+		loading: query.isLoading,
+		addTerm,
+		removeTerm,
+		refresh,
+	};
 }
 
 export function SpellcheckField({
@@ -112,34 +87,12 @@ export function SpellcheckField({
 	onBlur?: () => void;
 }) {
 	const { terms, addTerm } = useDictionary();
-	const [matches, setMatches] = useState<SpellcheckMatch[]>([]);
-	const [engine, setEngine] = useState<string>('');
+	const spellcheckQuery = useSpellcheckQuery(value, locale);
 	const latestValueRef = useRef(value);
 	latestValueRef.current = value;
 
-	useEffect(() => {
-		if (!value.trim() || value.trim().length < 3) {
-			setMatches([]);
-			return;
-		}
-		const controller = new AbortController();
-		const timer = window.setTimeout(async () => {
-			try {
-				const res = await checkSpelling(value, locale, controller.signal);
-				if (!controller.signal.aborted && latestValueRef.current === value) {
-					setEngine(res.engine);
-					setMatches(res.matches);
-				}
-			} catch {
-				/* Graceful offline fallback: keep native browser spellcheck working silently */
-			}
-		}, 480);
-
-		return () => {
-			window.clearTimeout(timer);
-			controller.abort();
-		};
-	}, [value, locale, terms]);
+	const matches = spellcheckQuery.data?.matches ?? [];
+	const engine = spellcheckQuery.data?.engine ?? '';
 
 	const visibleMatches = useMemo(
 		() => matches.filter((m) => !isTermInDictionary(m.token, terms, locale)),
@@ -154,13 +107,7 @@ export function SpellcheckField({
 			if (idx === -1) return;
 			targetOffset = idx;
 		}
-		const delta = replacement.length - match.length;
 		const next = curr.slice(0, targetOffset) + replacement + curr.slice(targetOffset + match.length);
-		setMatches((prev) =>
-			prev
-				.filter((m) => m !== match)
-				.map((m) => (m.offset > targetOffset ? { ...m, offset: m.offset + delta } : m)),
-		);
 		onChange(next);
 	};
 

@@ -24,4 +24,6 @@ export const adminQueryKeys = {
 	inquiries: () => ['admin', 'inquiries'] as const,
 	inquiry: (id: string) => ['admin', 'inquiries', 'detail', id] as const,
 	failedInquiries: () => ['admin', 'inquiries', 'failed'] as const,
+	dictionary: () => ['admin', 'dictionary'] as const,
+	spellcheck: (locale: string, text: string) => ['admin', 'spellcheck', locale, text] as const,
 };

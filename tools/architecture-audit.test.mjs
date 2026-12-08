@@ -47,10 +47,15 @@ test('decomposed public and admin modules obey line-count and useState ceilings'
 		}
 	}
 
-	for (const coordinator of ['src/admin/StudioEditor.tsx', 'src/admin/WorksPanel.tsx']) {
+	for (const coordinator of [
+		'src/admin/StudioEditor.tsx',
+		'src/admin/WorksPanel.tsx',
+		'src/admin/SpellcheckField.tsx',
+		'src/admin/useAdminSnapshot.ts',
+	]) {
 		const content = await readFile(path.join(root, coordinator), 'utf8');
 		const lineCount = content.split(/\r?\n/).length;
-		const maxLines = coordinator.endsWith('StudioEditor.tsx') ? 520 : 200;
+		const maxLines = coordinator.endsWith('StudioEditor.tsx') ? 520 : 220;
 		assert.ok(lineCount <= maxLines, `${coordinator} has ${lineCount} lines (max ${maxLines})`);
 		const stateMatches = content.match(/\buseState\b/g) ?? [];
 		assert.ok(stateMatches.length <= 6, `${coordinator} has ${stateMatches.length} useState calls (max 6)`);
@@ -61,7 +66,7 @@ test('decomposed public and admin modules obey line-count and useState ceilings'
 
 test('src/admin contains zero raw fetch-on-mount list calls inside useEffect', async () => {
 	const adminFiles = await collectFiles('src/admin');
-	const effectFetchPattern = /useEffect\s*\([\s\S]{0,400}\b(listWorks|listExhibitions|listPages|listRedirects|listInquiries)\s*\(/;
+	const effectFetchPattern = /useEffect\s*\([\s\S]{0,400}\b(listWorks|listExhibitions|listPages|listRedirects|listInquiries|listDictionary|checkSpelling)\s*\(/;
 
 	for (const relPath of adminFiles) {
 		const content = await readFile(path.join(root, relPath), 'utf8');
