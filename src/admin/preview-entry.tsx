@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Navigate, useLocation } from 'react-router';
-import App from '@/App';
+import App from '@/app';
 import {
 	ContentProvider,
 	defaultSnapshot,

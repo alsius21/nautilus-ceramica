@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import type { ContentLifecycleStatus, FeaturedSlot, ShopStatus, WorkContent } from '@/lib/content';
-import { finalizePhotosForSave, type EditablePhoto } from '../ImageManager';
+import { finalizePhotosForSave, type EditablePhoto } from '../image-manager';
 import { slugifyClient } from '../media-processor';
 
 export const WORK_DRAFT_PLACEHOLDER_SVG =

@@ -50,14 +50,14 @@ test('decomposed public and admin modules obey line-count and useState ceilings'
 	}
 
 	for (const coordinator of [
-		'src/admin/StudioEditor.tsx',
-		'src/admin/WorksPanel.tsx',
-		'src/admin/SpellcheckField.tsx',
-		'src/admin/useAdminSnapshot.ts',
+		'src/admin/studio-editor.tsx',
+		'src/admin/works-panel.tsx',
+		'src/admin/spellcheck-field.tsx',
+		'src/admin/use-admin-snapshot.ts',
 	]) {
 		const content = await readFile(path.join(root, coordinator), 'utf8');
 		const lineCount = content.split(/\r?\n/).length;
-		const maxLines = coordinator.endsWith('StudioEditor.tsx') ? 520 : 220;
+		const maxLines = coordinator.endsWith('studio-editor.tsx') ? 520 : 220;
 		assert.ok(lineCount <= maxLines, `${coordinator} has ${lineCount} lines (max ${maxLines})`);
 		const stateMatches = content.match(/\buseState\b/g) ?? [];
 		assert.ok(stateMatches.length <= 6, `${coordinator} has ${stateMatches.length} useState calls (max 6)`);
@@ -102,4 +102,55 @@ test('src/ avoids useEffect/useLayoutEffect unless explicitly justified with an 
 		[],
 		`Unjustified useEffect/useLayoutEffect found:\n${violations.join('\n')}`,
 	);
+});
+
+test('all directories and code files across src/, tools/, tests/, and workers/ obey strict kebab-case and exact import casing', async () => {
+	const kebabNameRe = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9-]+)*$/;
+	const exactPaths = new Set();
+	const nonKebab = [];
+
+	async function scanTree(dirRel) {
+		const entries = await readdir(path.join(root, dirRel), { withFileTypes: true });
+		for (const entry of entries) {
+			if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === '.wrangler' || entry.name === 'generated') continue;
+			const rel = `${dirRel}/${entry.name}`;
+			if (entry.isDirectory()) {
+				if (!kebabNameRe.test(entry.name)) nonKebab.push(rel);
+				await scanTree(rel);
+			} else {
+				exactPaths.add(rel);
+				if (entry.name.endsWith('.md')) continue;
+				if (!kebabNameRe.test(entry.name)) nonKebab.push(rel);
+			}
+		}
+	}
+
+	for (const topDir of ['src', 'tools', 'tests', 'workers']) {
+		await scanTree(topDir);
+	}
+	assert.deepEqual(nonKebab, [], `Expected kebab-case filenames/folders, found:\n${nonKebab.join('\n')}`);
+
+	const srcCode = await collectFiles('src');
+	const caseMismatches = [];
+	const importRe = /(?:from\s+|import\s+|import\s*\(\s*)['"]((?:\.|@\/)[^'"]+)['"]/g;
+
+	for (const relPath of srcCode) {
+		const content = await readFile(path.join(root, relPath), 'utf8');
+		const dirRel = path.posix.dirname(relPath);
+		for (const match of content.matchAll(importRe)) {
+			const spec = match[1];
+			if (spec.endsWith('.css') || spec.endsWith('.svg') || spec.endsWith('.json')) {
+				const target = spec.startsWith('@/') ? `src/${spec.slice(2)}` : path.posix.normalize(`${dirRel}/${spec}`);
+				if (!exactPaths.has(target)) caseMismatches.push(`${relPath} -> ${spec} (missing ${target})`);
+				continue;
+			}
+			const base = spec.startsWith('@/') ? `src/${spec.slice(2)}` : path.posix.normalize(`${dirRel}/${spec}`);
+			const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
+			if (!candidates.some((c) => exactPaths.has(c))) {
+				caseMismatches.push(`${relPath} -> ${spec}`);
+			}
+		}
+	}
+
+	assert.deepEqual(caseMismatches, [], `Import paths with missing or wrong casing:\n${caseMismatches.join('\n')}`);
 });

@@ -2,7 +2,7 @@ import React, { startTransition, useSyncExternalStore } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { Router, UNSAFE_createBrowserHistory } from 'react-router';
 import { ContentProvider, readHydratedSnapshot } from '@/lib/content';
-import App from './App';
+import App from './app';
 import { syncDocumentMeta } from './seo';
 import './base.css';
 import './studio.css';
