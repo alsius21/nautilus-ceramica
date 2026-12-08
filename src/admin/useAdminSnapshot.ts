@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import {
 	defaultSnapshot,
 	type AboutContent,
@@ -8,53 +8,61 @@ import {
 	type SiteSnapshot,
 } from '@/lib/content';
 import type { Locale } from '@/i18n';
-import { listExhibitions, listPages, listWorks } from './api';
+import { useExhibitionsQuery, usePagesQuery, useWorksQuery } from './queries/cms';
 
 export type WorkspaceViewMode = 'split' | 'edit' | 'preview';
 
 export function useAdminSnapshot(): SiteSnapshot {
-	const [snapshot, setSnapshot] = useState<SiteSnapshot>(defaultSnapshot);
+	const { data: works } = useWorksQuery();
+	const { data: exhibitions } = useExhibitionsQuery();
+	const { data: pages } = usePagesQuery();
 
-	useEffect(() => {
-		let cancelled = false;
-		void Promise.allSettled([
-			listWorks('published'),
-			listExhibitions('published'),
-			listPages(),
-		]).then(([worksRes, exRes, pagesRes]) => {
-			if (cancelled) return;
-			setSnapshot((curr) => ({
-				...curr,
-				works: worksRes.status === 'fulfilled' && worksRes.value.length > 0 ? worksRes.value : curr.works,
-				exhibitions: exRes.status === 'fulfilled' && exRes.value.length > 0 ? exRes.value : curr.exhibitions,
-				about:
-					pagesRes.status === 'fulfilled' && pagesRes.value.about?.content
-						? (pagesRes.value.about.content as Record<Locale, AboutContent>)
-						: curr.about,
-				legal:
-					pagesRes.status === 'fulfilled' && pagesRes.value.legal?.content
-						? (pagesRes.value.legal.content as Record<Locale, LegalContent>)
-						: curr.legal,
-				cookies:
-					pagesRes.status === 'fulfilled' && pagesRes.value.cookies?.content
-						? (pagesRes.value.cookies.content as Record<Locale, CookiesContent>)
-						: curr.cookies,
-				home:
-					pagesRes.status === 'fulfilled' && pagesRes.value.home?.content
-						? (pagesRes.value.home.content as Record<Locale, HomeContent>)
-						: curr.home,
-				studio:
-					pagesRes.status === 'fulfilled' && pagesRes.value.studio?.content
-						? pagesRes.value.studio.content
-						: curr.studio,
-			}));
-		});
-		return () => {
-			cancelled = true;
+	return useMemo<SiteSnapshot>(() => {
+		const publishedWorks = (works ?? []).filter((w) => (w.status ?? 'published') === 'published');
+		const publishedExhibitions = (exhibitions ?? []).filter((e) => (e.status ?? 'published') === 'published');
+
+		return {
+			...defaultSnapshot,
+			works: publishedWorks.length > 0 ? publishedWorks : defaultSnapshot.works,
+			exhibitions: publishedExhibitions.length > 0 ? publishedExhibitions : defaultSnapshot.exhibitions,
+			about: pages?.about?.content
+				? (pages.about.content as Record<Locale, AboutContent>)
+				: defaultSnapshot.about,
+			legal: pages?.legal?.content
+				? (pages.legal.content as Record<Locale, LegalContent>)
+				: defaultSnapshot.legal,
+			cookies: pages?.cookies?.content
+				? (pages.cookies.content as Record<Locale, CookiesContent>)
+				: defaultSnapshot.cookies,
+			home: pages?.home?.content
+				? (pages.home.content as Record<Locale, HomeContent>)
+				: defaultSnapshot.home,
+			studio: pages?.studio?.content ?? defaultSnapshot.studio,
 		};
-	}, []);
+	}, [works, exhibitions, pages]);
+}
 
-	return snapshot;
+const WIDE_MEDIA_QUERY = '(min-width: 1180px)';
+
+function subscribeWideViewport(onStoreChange: () => void): () => void {
+	if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+		return () => {};
+	}
+	const mq = window.matchMedia(WIDE_MEDIA_QUERY);
+	mq.addEventListener('change', onStoreChange);
+	return () => mq.removeEventListener('change', onStoreChange);
+}
+
+function getWideViewportSnapshot(): boolean {
+	if (typeof window === 'undefined') return true;
+	if (typeof window.matchMedia === 'function') {
+		return window.matchMedia(WIDE_MEDIA_QUERY).matches;
+	}
+	return window.innerWidth >= 1180;
+}
+
+function getWideViewportServerSnapshot(): boolean {
+	return true;
 }
 
 export function useWorkspaceViewMode(): {
@@ -62,22 +70,15 @@ export function useWorkspaceViewMode(): {
 	viewMode: WorkspaceViewMode;
 	setViewMode: (mode: WorkspaceViewMode) => void;
 } {
-	const [isWide, setIsWide] = useState(() =>
-		typeof window !== 'undefined' ? window.innerWidth >= 1180 : true,
+	const isWide = useSyncExternalStore(
+		subscribeWideViewport,
+		getWideViewportSnapshot,
+		getWideViewportServerSnapshot,
 	);
-	const [viewMode, setViewMode] = useState<WorkspaceViewMode>(() =>
-		typeof window !== 'undefined' && window.innerWidth < 1180 ? 'edit' : 'split',
-	);
+	const [preferredMode, setPreferredMode] = useState<WorkspaceViewMode | null>(null);
+	const viewMode: WorkspaceViewMode = !isWide
+		? (preferredMode === 'preview' ? 'preview' : 'edit')
+		: (preferredMode ?? 'split');
 
-	useEffect(() => {
-		const onResize = () => {
-			const wide = window.innerWidth >= 1180;
-			setIsWide(wide);
-			setViewMode((curr) => (!wide && curr === 'split' ? 'edit' : curr));
-		};
-		window.addEventListener('resize', onResize);
-		return () => window.removeEventListener('resize', onResize);
-	}, []);
-
-	return { isWide, viewMode, setViewMode };
+	return { isWide, viewMode, setViewMode: setPreferredMode };
 }

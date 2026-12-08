@@ -1,20 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
-import type { Locale } from '@/i18n';
+import React, { useCallback, useRef, useState } from 'react';
 import type { SiteSnapshot } from '@/lib/content';
+import type { Locale } from '@/i18n';
 import { getPublicSiteOrigin } from './api';
 import type { PreviewSyncPayload } from './preview-entry';
-
-export type PreviewViewport = 'mobile' | 'tablet' | 'desktop';
 
 export type PreviewRouteOption = {
 	label: string;
 	pathByLocale: Record<Locale, string>;
 };
 
+type PreviewViewport = 'desktop' | 'tablet' | 'mobile';
+
 const VIEWPORT_DIMS: Record<PreviewViewport, { label: string; width: number; height: number }> = {
 	mobile: { label: 'Mòbil 375', width: 375, height: 700 },
 	tablet: { label: 'Tauleta 768', width: 768, height: 840 },
-	desktop: { label: 'Escriptori 1440', width: 1440, height: 900 },
+	desktop: { label: 'Escriptori 1440', width: 1440, height: 840 },
 };
 
 export function LivePreviewPane({
@@ -22,8 +22,8 @@ export function LivePreviewPane({
 	routeOptions,
 	locale,
 	onChangeLocale,
-	blobUrlMap = {},
-	activeField = null,
+	blobUrlMap,
+	activeField,
 	onSelectField,
 }: {
 	snapshot: SiteSnapshot;
@@ -43,8 +43,6 @@ export function LivePreviewPane({
 	const [iframeReady, setIframeReady] = useState(false);
 	const [stageWidth, setStageWidth] = useState(640);
 
-	const iframeRef = useRef<HTMLIFrameElement>(null);
-	const stageRef = useRef<HTMLDivElement>(null);
 	const onSelectRef = useRef(onSelectField);
 	onSelectRef.current = onSelectField;
 
@@ -52,19 +50,15 @@ export function LivePreviewPane({
 	const activeOption = routeOptions[safeIdx];
 	const pathname = activeOption?.pathByLocale[locale] ?? '/';
 
-	useEffect(() => {
-		const el = stageRef.current;
-		if (!el || typeof ResizeObserver === 'undefined') return;
+	const stageRef = useCallback((el: HTMLDivElement | null) => {
+		if (!el) return;
 		const update = () => {
 			if (el.clientWidth > 0) setStageWidth(el.clientWidth);
 		};
 		update();
-		const observer = new ResizeObserver(update);
-		observer.observe(el);
-		return () => observer.disconnect();
-	}, []);
+		const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+		observer?.observe(el);
 
-	useEffect(() => {
 		const onMessage = (event: MessageEvent<unknown>) => {
 			if (event.origin !== window.location.origin) return;
 			const msg = event.data as { type?: string; field?: string } | null;
@@ -76,28 +70,35 @@ export function LivePreviewPane({
 			}
 		};
 		window.addEventListener('message', onMessage);
-		return () => window.removeEventListener('message', onMessage);
+
+		return () => {
+			observer?.disconnect();
+			window.removeEventListener('message', onMessage);
+		};
 	}, []);
 
-	useEffect(() => {
-		if (!iframeReady) return;
-		const win = iframeRef.current?.contentWindow;
-		if (!win) return;
-		const timer = window.setTimeout(() => {
-			const payload: PreviewSyncPayload = {
-				type: 'NAUTILUS_PREVIEW_SYNC',
-				snapshot,
-				pathname,
-				theme,
-				interactive,
-				activeField,
-				blobUrlMap,
-				publicSiteOrigin: getPublicSiteOrigin(),
-			};
-			win.postMessage(payload, window.location.origin);
-		}, 40);
-		return () => window.clearTimeout(timer);
-	}, [iframeReady, snapshot, pathname, theme, interactive, activeField, blobUrlMap]);
+	const iframeRef = useCallback(
+		(node: HTMLIFrameElement | null) => {
+			if (!node || !iframeReady) return;
+			const win = node.contentWindow;
+			if (!win) return;
+			const timer = window.setTimeout(() => {
+				const payload: PreviewSyncPayload = {
+					type: 'NAUTILUS_PREVIEW_SYNC',
+					snapshot,
+					pathname,
+					theme,
+					interactive,
+					activeField,
+					blobUrlMap,
+					publicSiteOrigin: getPublicSiteOrigin(),
+				};
+				win.postMessage(payload, window.location.origin);
+			}, 40);
+			return () => window.clearTimeout(timer);
+		},
+		[iframeReady, snapshot, pathname, theme, interactive, activeField, blobUrlMap],
+	);
 
 	const dims = VIEWPORT_DIMS[viewport];
 	const scale = Math.min(1, Math.max(0.2, (stageWidth - 16) / dims.width));

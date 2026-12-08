@@ -1,13 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import type { InquiryRecord } from './api';
 import {
-	eraseInquiryPii,
-	getInquiry,
-	listInquiries,
-	purgeExpiredInquiries,
-	retryInquiryEmail,
-	updateInquiry,
-	type InquiryRecord,
-} from './api';
+	useEraseInquiryPiiMutation,
+	useInquiriesQuery,
+	useInquiryDetailQuery,
+	usePurgeExpiredInquiriesMutation,
+	useRetryInquiryEmailMutation,
+	useUpdateInquiryMutation,
+} from './queries/cms';
 
 const WORKFLOW_LABELS: Record<InquiryRecord['workflowStatus'], string> = {
 	new: 'Nova',
@@ -23,54 +23,62 @@ const EMAIL_STATUS_LABELS: Record<InquiryRecord['emailStatus'], string> = {
 	pending: 'Pendent',
 };
 
-export function InquiriesPanel({ onChanged }: { onChanged?: (failedCount: number) => void }) {
-	const [inquiries, setInquiries] = useState<InquiryRecord[]>([]);
-	const [selected, setSelected] = useState<InquiryRecord | null>(null);
+export function InquiriesPanel() {
+	const inquiriesQuery = useInquiriesQuery();
+	const updateMutation = useUpdateInquiryMutation();
+	const retryMutation = useRetryInquiryEmailMutation();
+	const eraseMutation = useEraseInquiryPiiMutation();
+	const purgeMutation = usePurgeExpiredInquiriesMutation();
+
+	const inquiries = inquiriesQuery.data ?? [];
+	const loading = inquiriesQuery.isLoading;
+
+	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [filter, setFilter] = useState<'all' | 'failed' | InquiryRecord['workflowStatus']>('all');
-	const [loading, setLoading] = useState(true);
-	const [busy, setBusy] = useState(false);
 	const [confirmErase, setConfirmErase] = useState(false);
-	const [notesDraft, setNotesDraft] = useState('');
-	const [workflowDraft, setWorkflowDraft] = useState<InquiryRecord['workflowStatus']>('new');
+	const [draftsById, setDraftsById] = useState<
+		Record<string, { notes: string; workflow: InquiryRecord['workflowStatus'] }>
+	>({});
 	const [banner, setBanner] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
 
-	const loadList = async (activeId?: string) => {
-		setLoading(true);
-		try {
-			const all = await listInquiries();
-			setInquiries(all);
-			onChanged?.(all.filter((item) => item.emailStatus === 'failed').length);
-			const targetId = activeId ?? selected?.id ?? all[0]?.id;
-			if (targetId) {
-				const detail = await getInquiry(targetId);
-				setSelected(detail);
-				setNotesDraft(detail.adminNotes);
-				setWorkflowDraft(detail.workflowStatus);
-			} else {
-				setSelected(null);
-			}
-		} catch (err) {
-			setBanner({ text: err instanceof Error ? err.message : 'Error carregant sol·licituds.', tone: 'error' });
-		} finally {
-			setLoading(false);
-		}
+	const activeId =
+		selectedId && inquiries.some((item) => item.id === selectedId)
+			? selectedId
+			: (inquiries[0]?.id ?? null);
+
+	const detailQuery = useInquiryDetailQuery(activeId);
+	const selected = detailQuery.data ?? inquiries.find((item) => item.id === activeId) ?? null;
+
+	const currentDraft = selected ? draftsById[selected.id] : undefined;
+	const notesDraft = currentDraft?.notes ?? selected?.adminNotes ?? '';
+	const workflowDraft = currentDraft?.workflow ?? selected?.workflowStatus ?? 'new';
+
+	const setNotesDraft = (notes: string) => {
+		if (!selected) return;
+		setDraftsById((curr) => ({
+			...curr,
+			[selected.id]: {
+				notes,
+				workflow: curr[selected.id]?.workflow ?? selected.workflowStatus,
+			},
+		}));
 	};
 
-	useEffect(() => {
-		void loadList();
-	}, []);
+	const setWorkflowDraft = (workflow: InquiryRecord['workflowStatus']) => {
+		if (!selected) return;
+		setDraftsById((curr) => ({
+			...curr,
+			[selected.id]: {
+				notes: curr[selected.id]?.notes ?? selected.adminNotes,
+				workflow,
+			},
+		}));
+	};
 
-	const selectItem = async (id: string) => {
+	const selectItem = (id: string) => {
+		setSelectedId(id);
 		setConfirmErase(false);
 		setBanner(null);
-		try {
-			const detail = await getInquiry(id);
-			setSelected(detail);
-			setNotesDraft(detail.adminNotes);
-			setWorkflowDraft(detail.workflowStatus);
-		} catch (err) {
-			setBanner({ text: err instanceof Error ? err.message : 'Error carregant detall.', tone: 'error' });
-		}
 	};
 
 	const visible = inquiries.filter((item) => {
@@ -79,69 +87,65 @@ export function InquiriesPanel({ onChanged }: { onChanged?: (failedCount: number
 		return item.workflowStatus === filter;
 	});
 
+	const busy =
+		updateMutation.isPending ||
+		retryMutation.isPending ||
+		eraseMutation.isPending ||
+		purgeMutation.isPending;
+
 	const handleSaveNotes = async () => {
 		if (!selected) return;
-		setBusy(true);
 		setBanner(null);
 		try {
-			const updated = await updateInquiry(selected.id, { workflowStatus: workflowDraft, adminNotes: notesDraft });
-			setSelected(updated);
-			setInquiries((curr) => curr.map((x) => (x.id === updated.id ? updated : x)));
+			await updateMutation.mutateAsync({
+				id: selected.id,
+				patch: { workflowStatus: workflowDraft, adminNotes: notesDraft },
+			});
 			setBanner({ text: 'Estat i notes desats.', tone: 'ok' });
 		} catch (err) {
 			setBanner({ text: err instanceof Error ? err.message : 'No s’ha pogut desar.', tone: 'error' });
-		} finally {
-			setBusy(false);
 		}
 	};
 
 	const handleRetry = async () => {
 		if (!selected) return;
-		setBusy(true);
 		setBanner(null);
 		try {
-			const res = await retryInquiryEmail(selected.id);
-			await loadList(selected.id);
+			const res = await retryMutation.mutateAsync(selected.id);
 			setBanner({
 				text: res.ok ? 'Correu reenviat correctament.' : `Ha tornat a fallar: ${res.error ?? ''}`,
 				tone: res.ok ? 'ok' : 'error',
 			});
 		} catch (err) {
 			setBanner({ text: err instanceof Error ? err.message : 'Error reintentant enviament.', tone: 'error' });
-		} finally {
-			setBusy(false);
 		}
 	};
 
 	const handleErase = async () => {
 		if (!selected) return;
-		setBusy(true);
 		setBanner(null);
 		try {
-			const updated = await eraseInquiryPii(selected.id);
+			await eraseMutation.mutateAsync(selected.id);
 			setConfirmErase(false);
-			setSelected(updated);
-			await loadList(selected.id);
 			setBanner({ text: 'Dades personals anonimitzades definitivament (RGPD).', tone: 'ok' });
 		} catch (err) {
 			setBanner({ text: err instanceof Error ? err.message : 'Error anonimitzant dades.', tone: 'error' });
-		} finally {
-			setBusy(false);
 		}
 	};
 
 	const handlePurgeExpired = async () => {
-		setBusy(true);
 		try {
-			const { purged } = await purgeExpiredInquiries();
-			await loadList();
+			const { purged } = await purgeMutation.mutateAsync();
 			setBanner({ text: `Registres caducats anonimitzats: ${purged}.`, tone: 'ok' });
 		} catch (err) {
 			setBanner({ text: err instanceof Error ? err.message : 'Error en purga RGPD.', tone: 'error' });
-		} finally {
-			setBusy(false);
 		}
 	};
+
+	const queryError = inquiriesQuery.error ?? detailQuery.error;
+	const activeBanner =
+		banner ??
+		(queryError instanceof Error ? { text: queryError.message, tone: 'error' as const } : null);
 
 	return (
 		<div className="stack-lg">
@@ -150,12 +154,12 @@ export function InquiriesPanel({ onChanged }: { onChanged?: (failedCount: number
 					<h1 className="admin-title">Sol·licituds i correus</h1>
 					<p className="admin-subtitle">Inbox transaccional, reintent de correus fallits i gestió RGPD.</p>
 				</div>
-				<button type="button" className="btn" disabled={busy} onClick={handlePurgeExpired}>
+				<button type="button" className="btn" disabled={busy} onClick={() => void handlePurgeExpired()}>
 					Anonimitzar caducades (&gt;12 mesos)
 				</button>
 			</div>
 
-			{banner && <p className="status-banner" data-tone={banner.tone} role="status">{banner.text}</p>}
+			{activeBanner && <p className="status-banner" data-tone={activeBanner.tone} role="status">{activeBanner.text}</p>}
 
 			<div className="admin-pills">
 				{(
@@ -195,7 +199,7 @@ export function InquiriesPanel({ onChanged }: { onChanged?: (failedCount: number
 								type="button"
 								className="inquiry-card"
 								aria-current={selected?.id === item.id ? 'true' : undefined}
-								onClick={() => void selectItem(item.id)}
+								onClick={() => selectItem(item.id)}
 							>
 								<div className="work-row-meta" style={{ justifyContent: 'space-between' }}>
 									<strong>{item.erasedAt ? '[Dades anonimitzades · RGPD]' : item.customerName}</strong>
@@ -240,7 +244,7 @@ export function InquiriesPanel({ onChanged }: { onChanged?: (failedCount: number
 
 							<div className="admin-actions-bar">
 								{selected.emailStatus !== 'sent' && !selected.erasedAt && (
-									<button type="button" className="btn btn-accent" disabled={busy} onClick={handleRetry}>
+									<button type="button" className="btn btn-accent" disabled={busy} onClick={() => void handleRetry()}>
 										Reintentar enviament
 									</button>
 								)}
@@ -268,7 +272,7 @@ export function InquiriesPanel({ onChanged }: { onChanged?: (failedCount: number
 									<textarea rows={3} value={notesDraft} onChange={(e) => setNotesDraft(e.target.value)} />
 								</label>
 								<div>
-									<button type="button" className="btn btn-primary" disabled={busy} onClick={handleSaveNotes}>
+									<button type="button" className="btn btn-primary" disabled={busy} onClick={() => void handleSaveNotes()}>
 										Desar gestió
 									</button>
 								</div>
@@ -299,7 +303,7 @@ export function InquiriesPanel({ onChanged }: { onChanged?: (failedCount: number
 										</button>
 									) : (
 										<div className="admin-actions-bar">
-											<button type="button" className="btn btn-danger" disabled={busy} onClick={handleErase}>
+											<button type="button" className="btn btn-danger" disabled={busy} onClick={() => void handleErase()}>
 												Confirmar esborrat definitiu
 											</button>
 											<button type="button" className="btn" onClick={() => setConfirmErase(false)}>

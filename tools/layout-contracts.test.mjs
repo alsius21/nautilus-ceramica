@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
 	auditCssContracts,
@@ -66,18 +66,43 @@ test('legacy src/styles.css is deleted and unimported across public, admin previ
 	assert.deepEqual(violations, []);
 });
 
-test('src/components.tsx uses StudioImage for all content images and contains zero hardcoded piece references', async () => {
-	const [componentsTsx, worksRaw, exhibitionsRaw] = await Promise.all([
-		readRepoFile('src/components.tsx'),
+async function collectTsxFiles(dirRel) {
+	const results = [];
+	const entries = await readdir(path.join(root, dirRel), { withFileTypes: true });
+	for (const entry of entries) {
+		const rel = `${dirRel}/${entry.name}`;
+		if (entry.isDirectory()) {
+			results.push(...(await collectTsxFiles(rel)));
+		} else if (entry.name.endsWith('.tsx')) {
+			results.push(rel);
+		}
+	}
+	return results;
+}
+
+test('public UI components and features use StudioImage for all content images and contain zero hardcoded piece references', async () => {
+	const [componentFiles, featureFiles, worksRaw, exhibitionsRaw] = await Promise.all([
+		collectTsxFiles('src/components'),
+		collectTsxFiles('src/features'),
 		readRepoFile('src/content/works.json'),
 		readRepoFile('src/content/exhibitions.json'),
 	]);
+	const tsxFiles = ['src/components.tsx', ...componentFiles, ...featureFiles];
+	assert.ok(tsxFiles.length >= 10, `Expected at least 10 public TSX modules, found ${tsxFiles.length}`);
+
 	const works = JSON.parse(worksRaw);
 	const exhibitions = JSON.parse(exhibitionsRaw);
 	const identifiers = collectContentIdentifiers(works, exhibitions);
 
-	const violations = auditTsxMediaContracts(componentsTsx, identifiers);
-	assert.deepEqual(violations, []);
+	const allViolations = [];
+	for (const relPath of tsxFiles) {
+		const content = await readRepoFile(relPath);
+		const violations = auditTsxMediaContracts(content, identifiers);
+		for (const v of violations) {
+			allViolations.push({ file: relPath, ...v });
+		}
+	}
+	assert.deepEqual(allViolations, []);
 });
 
 test('negative mutation tests detect the IMG_5733 raw-img and missing-height CSS bugs deterministically', () => {

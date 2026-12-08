@@ -549,3 +549,37 @@ test('unified live preview iframe renders real public components across viewport
 	expect(consoleErrors).toEqual([]);
 	expect(pageErrors).toEqual([]);
 });
+
+test('shared TanStack Query cache deduplicates GET /api/admin/works across StudioEditor, WorksPanel, and WorkForm', async ({ page }) => {
+	const worksGetRequests: string[] = [];
+	page.on('request', (req) => {
+		if (req.method() !== 'GET') return;
+		const u = new URL(req.url());
+		if (u.pathname === '/api/admin/works') {
+			worksGetRequests.push(req.url());
+		}
+	});
+
+	await page.goto(servers.adminOrigin);
+	await page.getByLabel('Correu').fill('zara@nautilusceramica.com');
+	await page.getByLabel('Contrasenya').fill('nautilus-test-pass-2026');
+	await page.getByRole('button', { name: 'Entrar al taller' }).click();
+
+	const frame = page.frameLocator('iframe[title="Editor visual en directe de la pàgina"]');
+	await expect(frame.locator('#studio-title')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Backoffice' }).click();
+	await expect(page.getByRole('heading', { name: 'Obra i Botiga' })).toBeVisible();
+	await expect(page.locator('.work-row').first()).toBeVisible();
+
+	await page.locator('.work-row').first().getByRole('button', { name: 'Editar' }).click();
+	await expect(page.getByLabel('Títol (CA)')).toBeVisible();
+
+	await page.getByRole('button', { name: '← Tornar al catàleg' }).click();
+	await expect(page.getByRole('heading', { name: 'Obra i Botiga' })).toBeVisible();
+
+	await page.getByRole('button', { name: '← Editor visual' }).click();
+	await expect(frame.locator('#studio-title')).toBeVisible();
+
+	expect(worksGetRequests).toHaveLength(1);
+});

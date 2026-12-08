@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -37,15 +38,28 @@ test('public dist bundle and SEO files leak zero admin/editor code or paths', as
 		'NAUTILUS_STUDIO_REORDER',
 		'lanczosResizeRaw',
 		'computeResponsiveWidths',
+		'QueryClient',
+		'useQueryClient',
+		'react-hook-form',
+		'valibot',
+		'createAdminQueryClient',
+		'workFormSchema',
+		'exhibitionFormSchema',
 		'/api/admin/',
 		'/__content/',
 	];
+	let totalPublicGzipBytes = 0;
 	for (const file of assetFiles) {
 		const code = await readFile(path.join(assetsDir, file), 'utf8');
+		totalPublicGzipBytes += gzipSync(code).length;
 		for (const sym of forbiddenSymbols) {
 			assert.equal(code.includes(sym), false, `Public bundle ${file} must not contain ${sym}`);
 		}
 	}
+	assert.ok(
+		totalPublicGzipBytes <= 110 * 1024,
+		`Public JS gzipped size (${totalPublicGzipBytes} B) exceeded 110 KiB budget`,
+	);
 
 	const robots = await readFile(path.join(distDir, 'robots.txt'), 'utf8');
 	assert.equal(/admin|contingut|editor/i.test(robots), false, 'Public robots.txt must not reveal admin or editor paths');

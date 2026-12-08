@@ -1,8 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { AboutContent, CookiesContent, HomeContent, LegalContent, SiteSnapshot, StudioSettings } from '@/lib/content';
 import type { Locale } from '@/i18n';
-import { discardPageDraft, listPages, savePage, savePageDraft, type AdminPageKey, type EditorialPagesMap } from './api';
+import type { AdminPageKey } from './api';
 import { LivePreviewPane, type PreviewRouteOption } from './LivePreviewPane';
+import { adminQueryKeys } from './queries/client';
+import {
+	useDiscardPageDraftMutation,
+	usePagesQuery,
+	useSavePageDraftMutation,
+	useSavePageMutation,
+} from './queries/cms';
 import { RevisionHistory } from './RevisionList';
 import { analyzeEditorialPageSeo } from './seo-analyzer';
 import { SeoAuditPanel } from './SeoAuditPanel';
@@ -46,38 +54,39 @@ function clone<T>(value: T): T {
 }
 
 export function PagesPanel() {
-	const [pages, setPages] = useState<EditorialPagesMap>({});
+	const queryClient = useQueryClient();
+	const pagesQuery = usePagesQuery();
+	const savePageMutation = useSavePageMutation();
+	const savePageDraftMutation = useSavePageDraftMutation();
+	const discardDraftMutation = useDiscardPageDraftMutation();
+
+	const pages = pagesQuery.data ?? {};
+	const loading = pagesQuery.isLoading;
+
 	const [selectedKey, setSelectedKey] = useState<AdminPageKey>('about');
 	const [locale, setLocale] = useState<Locale>('ca');
-	const [draft, setDraft] = useState<unknown>(null);
-	const [loading, setLoading] = useState(true);
-	const [saving, setSaving] = useState(false);
+	const [draftOverrides, setDraftOverrides] = useState<Partial<Record<AdminPageKey, unknown>>>({});
 	const [banner, setBanner] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
 	const [activeField, setActiveField] = useState<string | null>(null);
 	const baseSnapshot = useAdminSnapshot();
 	const { isWide, viewMode, setViewMode } = useWorkspaceViewMode();
 
-	const load = async (targetKey = selectedKey) => {
-		setLoading(true);
-		try {
-			const data = await listPages();
-			setPages(data);
-			if (data[targetKey]?.content) setDraft(clone(data[targetKey].content));
-		} catch (err) {
-			setBanner({ text: err instanceof Error ? err.message : 'Error carregant textos.', tone: 'error' });
-		} finally {
-			setLoading(false);
-		}
+	const draft = draftOverrides[selectedKey] ?? pages[selectedKey]?.content ?? null;
+	const setDraft = (next: unknown) => {
+		setDraftOverrides((curr) => ({ ...curr, [selectedKey]: next }));
 	};
-
-	useEffect(() => {
-		void load();
-	}, []);
+	const clearOverride = (key: AdminPageKey) => {
+		setDraftOverrides((curr) => {
+			if (!(key in curr)) return curr;
+			const copy = { ...curr };
+			delete copy[key];
+			return copy;
+		});
+	};
 
 	const selectPage = (key: AdminPageKey) => {
 		setSelectedKey(key);
 		setBanner(null);
-		if (pages[key]?.content) setDraft(clone(pages[key].content));
 	};
 
 	const seoReport = useMemo(() => {
@@ -130,50 +139,46 @@ export function PagesPanel() {
 		focusPageField(fieldKey, setLocale);
 	};
 
+	const saving =
+		savePageMutation.isPending || savePageDraftMutation.isPending || discardDraftMutation.isPending;
+
 	const handleSaveDraft = async () => {
 		if (!draft) return;
-		setSaving(true);
 		setBanner(null);
 		try {
-			await savePageDraft(selectedKey, draft);
-			await load(selectedKey);
+			await savePageDraftMutation.mutateAsync({ key: selectedKey, content: draft });
 			setBanner({ text: `Esborrany de «${PAGE_LABELS[selectedKey]}» desat.`, tone: 'ok' });
 		} catch (err) {
 			setBanner({ text: err instanceof Error ? err.message : 'Error desant l’esborrany.', tone: 'error' });
-		} finally {
-			setSaving(false);
 		}
 	};
 
 	const handleDiscardDraft = async () => {
-		setSaving(true);
 		setBanner(null);
 		try {
-			await discardPageDraft(selectedKey);
-			await load(selectedKey);
+			await discardDraftMutation.mutateAsync(selectedKey);
+			clearOverride(selectedKey);
 			setBanner({ text: `Esborrany de «${PAGE_LABELS[selectedKey]}» descartat.`, tone: 'ok' });
 		} catch (err) {
 			setBanner({ text: err instanceof Error ? err.message : 'Error descartant l’esborrany.', tone: 'error' });
-		} finally {
-			setSaving(false);
 		}
 	};
 
 	const handleSave = async (event: React.FormEvent) => {
 		event.preventDefault();
 		if (!draft) return;
-		setSaving(true);
 		setBanner(null);
 		try {
-			await savePage(selectedKey, draft);
-			await load(selectedKey);
+			await savePageMutation.mutateAsync({ key: selectedKey, content: draft });
+			clearOverride(selectedKey);
 			setBanner({ text: `«${PAGE_LABELS[selectedKey]}» desat i publicat.`, tone: 'ok' });
 		} catch (err) {
 			setBanner({ text: err instanceof Error ? err.message : 'Error desant el contingut.', tone: 'error' });
-		} finally {
-			setSaving(false);
 		}
 	};
+
+	const loadError = pagesQuery.error instanceof Error ? pagesQuery.error.message : null;
+	const activeBanner = banner ?? (loadError ? { text: loadError, tone: 'error' as const } : null);
 
 	return (
 		<div className="stack-lg">
@@ -197,7 +202,7 @@ export function PagesPanel() {
 				</div>
 			</div>
 
-			{banner && <p className="status-banner" data-tone={banner.tone} role="status">{banner.text}</p>}
+			{activeBanner && <p className="status-banner" data-tone={activeBanner.tone} role="status">{activeBanner.text}</p>}
 
 			{pages[selectedKey]?.draft && (
 				<div className="status-banner" data-tone="warn" role="status" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
@@ -322,7 +327,8 @@ export function PagesPanel() {
 										entityType="page"
 										entityId={selectedKey}
 										onReverted={async () => {
-											await load(selectedKey);
+											clearOverride(selectedKey);
+											await queryClient.invalidateQueries({ queryKey: adminQueryKeys.pages() });
 											setBanner({ text: 'Versió restaurada.', tone: 'ok' });
 										}}
 									/>
