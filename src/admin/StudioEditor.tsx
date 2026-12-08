@@ -38,6 +38,7 @@ import { StudioTemplateRibbon } from './features/studio/StudioTemplateRibbon';
 import { StudioTopbar } from './features/studio/StudioTopbar';
 import { useStudioDrafts } from './features/studio/useStudioDrafts';
 import { useStudioPreviewBridge } from './features/studio/useStudioPreviewBridge';
+import { Alert } from './ui/alert';
 import './studio-editor.css';
 
 export function StudioEditor({
@@ -377,11 +378,11 @@ export function StudioEditor({
 				onSaveOrPublish={(status) => void handleSaveOrPublish(status)}
 			/>
 
-			<div className="studio-stage-wrap">
+			<div className="relative flex-1 mx-auto w-full max-w-[96rem] px-3 pt-3.5 pb-16 sm:px-6 grid gap-3 content-start">
 				{(banner || queryLoadError instanceof Error) && (
-					<p className="status-banner" data-tone={banner ? banner.tone : 'error'} role="status">
+					<Alert tone={banner ? banner.tone : 'error'}>
 						{banner ? banner.text : (queryLoadError instanceof Error ? queryLoadError.message : 'Error carregant les dades de l’estudi.')}
-					</p>
+					</Alert>
 				)}
 
 				{activeWork && activeWork.id === NEW_WORK_TEMP_ID && (
@@ -398,8 +399,8 @@ export function StudioEditor({
 					/>
 				)}
 
-				<div className="studio-hint-bar">
-					<code>{activePath}</code>
+				<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+					<code className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-foreground">{activePath}</code>
 					<span>
 						{loading
 							? 'Carregant contingut…'

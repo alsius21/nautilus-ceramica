@@ -1,7 +1,11 @@
 import React from 'react';
+import { Eye, EyeOff, Pencil, ShoppingBag, X } from 'lucide-react';
 import { t, type Locale } from '@/i18n';
 import { getSlug, type ContentLifecycleStatus, type ExhibitionContent, type FeaturedSlot, type WorkContent } from '@/lib/content';
 import { localeUrl, type Route } from '@/routes';
+import { Badge } from '../../ui/badge';
+import { Button } from '../../ui/button';
+import { NativeSelect } from '../../ui/native-select';
 
 export function StudioSelectionBar({
 	selectedWork,
@@ -33,22 +37,28 @@ export function StudioSelectionBar({
 		: (selectedExhibition!.status ?? 'published');
 
 	return (
-		<div className="studio-floating-bar" role="region" aria-label="Accions de l’element seleccionat">
-			<div className="studio-floating-title">
-				<strong>{selectedWork ? selectedWork.title[locale] : selectedExhibition!.title[locale]}</strong>
-				<span className="tag" data-tone={currentStatus}>
+		<div
+			role="region"
+			aria-label="Accions de l’element seleccionat"
+			className="sticky bottom-3.5 z-25 mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-accent/45 bg-card/95 px-4 py-2.5 shadow-xl backdrop-blur"
+		>
+			<div className="flex items-center gap-2 text-sm min-w-0">
+				<strong className="truncate text-foreground">
+					{selectedWork ? selectedWork.title[locale] : selectedExhibition!.title[locale]}
+				</strong>
+				<Badge variant={currentStatus}>
 					{currentStatus === 'published'
 						? 'Publicada'
 						: currentStatus === 'draft'
 							? 'Esborrany'
 							: 'Arxivada'}
-				</span>
+				</Badge>
 			</div>
 
-			<div className="studio-floating-actions">
-				<button
-					type="button"
-					className="btn btn-primary"
+			<div className="flex flex-wrap items-center gap-1.5">
+				<Button
+					variant="default"
+					size="sm"
 					onClick={() => {
 						if (selectedWork) {
 							const nextPath =
@@ -61,34 +71,34 @@ export function StudioSelectionBar({
 						}
 					}}
 				>
+					<Pencil className="size-3.5" aria-hidden="true" />
 					Obrir i editar
-				</button>
+				</Button>
 
 				{selectedWork && (
 					<>
-						<button
-							type="button"
-							className="btn"
+						<Button
+							variant="outline"
+							size="sm"
 							onClick={() => {
 								const nextStatus: ContentLifecycleStatus =
 									currentStatus === 'published' ? 'archived' : 'published';
 								void onToggleWorkStatus(selectedWork, nextStatus);
 							}}
 						>
+							{currentStatus === 'published' ? <EyeOff className="size-3.5" aria-hidden="true" /> : <Eye className="size-3.5" aria-hidden="true" />}
 							{currentStatus === 'published' ? 'Amagar' : 'Mostrar'}
-						</button>
+						</Button>
 
-						<button
-							type="button"
-							className="btn"
-							onClick={() => void onToggleWorkShop(selectedWork)}
-						>
+						<Button variant="outline" size="sm" onClick={() => void onToggleWorkShop(selectedWork)}>
+							<ShoppingBag className="size-3.5" aria-hidden="true" />
 							{selectedWork.shop.available ? 'Treure de botiga' : 'Posar a botiga'}
-						</button>
+						</Button>
 
-						<select
+						<NativeSelect
+							size="sm"
+							containerClassName="w-40"
 							aria-label="Espai de portada"
-							className="studio-nav-select"
 							value={selectedWork.featuredSlot ?? ''}
 							onChange={(e) => {
 								const val = (e.target.value || undefined) as FeaturedSlot | undefined;
@@ -98,14 +108,14 @@ export function StudioSelectionBar({
 							<option value="">Portada: Cap</option>
 							<option value="primary">Portada: Principal</option>
 							<option value="secondary">Portada: Secundària</option>
-						</select>
+						</NativeSelect>
 					</>
 				)}
 
 				{selectedExhibition && (
-					<button
-						type="button"
-						className="btn"
+					<Button
+						variant="outline"
+						size="sm"
 						onClick={() => {
 							const nextStatus: ContentLifecycleStatus =
 								currentStatus === 'published' ? 'archived' : 'published';
@@ -113,12 +123,13 @@ export function StudioSelectionBar({
 						}}
 					>
 						{currentStatus === 'published' ? 'Amagar' : 'Mostrar'}
-					</button>
+					</Button>
 				)}
 
-				<button type="button" className="btn btn-quiet" onClick={onClose}>
+				<Button variant="ghost" size="sm" onClick={onClose}>
+					<X className="size-3.5" aria-hidden="true" />
 					Tancar
-				</button>
+				</Button>
 			</div>
 		</div>
 	);

@@ -1,6 +1,7 @@
 import React from 'react';
 import { ImageManager, type EditablePhoto } from '../../ImageManager';
 import { AdminDialog } from '../../ui/AdminDialog';
+import { Button } from '../../ui/button';
 
 export function StudioPhotoModal({
 	open,
@@ -20,14 +21,14 @@ export function StudioPhotoModal({
 			ariaLabel="Gestió de fotografies"
 			variant="modal"
 		>
-			<div className="studio-modal-dialog">
-				<div className="admin-toolbar" style={{ marginBottom: 0 }}>
-					<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>
+			<div className="w-full max-h-[90dvh] overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4">
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<h2 className="font-display text-2xl font-normal m-0 text-foreground">
 						Fotografies ({photos.length})
 					</h2>
-					<button type="button" className="btn btn-primary" onClick={onClose}>
+					<Button variant="default" onClick={onClose}>
 						Fet
-					</button>
+					</Button>
 				</div>
 				<ImageManager photos={photos} onChange={onChangePhotos} />
 			</div>

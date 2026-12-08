@@ -1,9 +1,36 @@
 import React from 'react';
+import {
+	ArrowUpDown,
+	ExternalLink,
+	Eye,
+	LayoutDashboard,
+	LogOut,
+	Monitor,
+	Moon,
+	PanelRight,
+	Pencil,
+	Plus,
+	Smartphone,
+	Sun,
+	Tablet,
+	Undo2,
+} from 'lucide-react';
 import { t, type Locale } from '@/i18n';
 import { getSlug, type WorkContent } from '@/lib/content';
 import { localeUrl, type Route } from '@/routes';
+import { Badge } from '../../ui/badge';
+import { Button } from '../../ui/button';
+import { NativeSelect } from '../../ui/native-select';
+import { SegmentedControl, SegmentedOption } from '../../ui/segmented-control';
+import { Separator } from '../../ui/separator';
 import { pagePathForSection, VIEWPORT_DIMS, type BackofficeTab, type EditablePageKey } from './studio-helpers';
 import type { PreviewViewport, StudioCanvasMode, StudioOverlay, StudioUiAction } from './studio-reducer';
+
+function ViewportIcon({ vp }: { vp: PreviewViewport }) {
+	if (vp === 'mobile') return <Smartphone aria-hidden="true" />;
+	if (vp === 'tablet') return <Tablet aria-hidden="true" />;
+	return <Monitor aria-hidden="true" />;
+}
 
 export function StudioTopbar({
 	theme,
@@ -63,46 +90,48 @@ export function StudioTopbar({
 	const detailsOpen = overlay.kind === 'details';
 
 	return (
-		<header className="studio-topbar">
-			<div className="studio-topbar-row">
-				<div className="admin-brand-group">
-					<span className="admin-brand">nautilusceramica</span>
-					<span className="admin-badge">Editor visual</span>
+		<header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur">
+			<div className="mx-auto flex max-w-[96rem] flex-wrap items-center justify-between gap-2.5 px-3 py-2 sm:px-6">
+				<div className="flex items-center gap-2.5">
+					<span className="font-display text-xl tracking-tight text-foreground">nautilusceramica</span>
+					<Badge variant="outline" className="text-[10px] uppercase tracking-wider">Editor visual</Badge>
 				</div>
 
-				<nav className="studio-nav-strip" aria-label="Pàgines del web">
-					{(
-						[
-							['home', 'Portada'],
-							['gallery', 'Galeria'],
-							['shop', 'Botiga'],
-							['exhibitions', 'Exposicions'],
-							['about', 'Sobre'],
-						] as const
-					).map(([kind, label]) => {
-						const active =
-							activeRoute.kind === kind ||
-							(kind === 'gallery' && activeRoute.kind === 'work') ||
-							(kind === 'shop' && activeRoute.kind === 'shopWork') ||
-							(kind === 'exhibitions' && activeRoute.kind === 'exhibition');
-						return (
-							<button
-								key={kind}
-								type="button"
-								className="pill-btn"
-								aria-pressed={active}
-								onClick={() => {
-									dispatch({ type: 'NAVIGATE_SECTION' });
-									onNavigatePath(pagePathForSection(kind, locale));
-								}}
-							>
-								{label}
-							</button>
-						);
-					})}
-					<select
+				<nav className="flex flex-wrap items-center gap-2" aria-label="Pàgines del web">
+					<SegmentedControl>
+						{(
+							[
+								['home', 'Portada'],
+								['gallery', 'Galeria'],
+								['shop', 'Botiga'],
+								['exhibitions', 'Exposicions'],
+								['about', 'Sobre'],
+							] as const
+						).map(([kind, label]) => {
+							const active =
+								activeRoute.kind === kind ||
+								(kind === 'gallery' && activeRoute.kind === 'work') ||
+								(kind === 'shop' && activeRoute.kind === 'shopWork') ||
+								(kind === 'exhibitions' && activeRoute.kind === 'exhibition');
+							return (
+								<SegmentedOption
+									key={kind}
+									active={active}
+									onClick={() => {
+										dispatch({ type: 'NAVIGATE_SECTION' });
+										onNavigatePath(pagePathForSection(kind, locale));
+									}}
+								>
+									{label}
+								</SegmentedOption>
+							);
+						})}
+					</SegmentedControl>
+
+					<NativeSelect
+						size="sm"
+						containerClassName="w-36"
 						aria-label="Pàgines legals"
-						className="studio-nav-select"
 						value={activeRoute.kind === 'legal' || activeRoute.kind === 'cookies' ? activeRoute.kind : ''}
 						onChange={(e) => {
 							const val = e.target.value;
@@ -115,171 +144,168 @@ export function StudioTopbar({
 						<option value="">Legals…</option>
 						<option value="legal">Avís legal</option>
 						<option value="cookies">Política de cookies</option>
-					</select>
+					</NativeSelect>
 				</nav>
 
-				<div className="admin-actions-bar">
-					<button type="button" className="btn btn-quiet" onClick={onToggleTheme}>
-						{theme === 'dark' ? 'Clar' : 'Fosc'}
-					</button>
-					<a className="btn" href={publicSiteOrigin} target="_blank" rel="noopener noreferrer">
-						Web públic ↗
+				<div className="flex flex-wrap items-center gap-1.5">
+					<Button variant="ghost" size="sm" onClick={onToggleTheme}>
+						{theme === 'dark' ? <Sun className="size-3.5" aria-hidden="true" /> : <Moon className="size-3.5" aria-hidden="true" />}
+						<span>{theme === 'dark' ? 'Clar' : 'Fosc'}</span>
+					</Button>
+					<a
+						href={publicSiteOrigin}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+					>
+						<span>Web públic</span>
+						<ExternalLink className="size-3 opacity-75" aria-hidden="true" />
+						<span className="sr-only"> ↗</span>
 					</a>
-					<button type="button" className="btn" onClick={() => onOpenBackoffice('works')}>
-						Backoffice
-						{failedEmails > 0 && <span className="admin-count-pill">{failedEmails}</span>}
-					</button>
+					<Button variant="outline" size="sm" onClick={() => onOpenBackoffice('works')}>
+						<LayoutDashboard className="size-3.5" aria-hidden="true" />
+						<span>Backoffice</span>
+						{failedEmails > 0 && <Badge variant="failed" className="px-1.5 py-0 text-[10px] tabular-nums">{failedEmails}</Badge>}
+					</Button>
 					{canLogout && (
-						<button type="button" className="btn" onClick={() => void onLogout()}>
-							Tancar sessió
-						</button>
+						<Button variant="ghost" size="sm" onClick={() => void onLogout()}>
+							<LogOut className="size-3.5" aria-hidden="true" />
+							<span>Tancar sessió</span>
+						</Button>
 					)}
 				</div>
 			</div>
 
-			<div className="studio-topbar-row">
-				<div className="studio-controls-group">
-					<button
-						type="button"
-						className={`pill-btn ${editMode ? 'btn-primary' : ''}`}
-						aria-pressed={editMode}
-						onClick={() => dispatch({ type: 'TOGGLE_EDIT' })}
-					>
-						{editMode ? 'Editant' : 'Editar'}
-					</button>
+			<div className="border-t border-border bg-background/85">
+				<div className="mx-auto flex max-w-[96rem] flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-6">
+					<div className="flex flex-wrap items-center gap-2">
+						<Button
+							variant={editMode ? 'default' : 'outline'}
+							size="sm"
+							aria-pressed={editMode}
+							onClick={() => dispatch({ type: 'TOGGLE_EDIT' })}
+						>
+							<Pencil className="size-3.5" aria-hidden="true" />
+							{editMode ? 'Editant' : 'Editar'}
+						</Button>
 
-					{isCollectionRoute && (
-						<>
-							<button
-								type="button"
-								className="pill-btn"
-								aria-pressed={reorderMode}
-								onClick={() => dispatch({ type: 'TOGGLE_REORDER' })}
-							>
-								Mode reordenar
-							</button>
-							<button
-								type="button"
-								className="pill-btn"
-								aria-pressed={showHidden}
-								onClick={() => dispatch({ type: 'TOGGLE_SHOW_HIDDEN' })}
-							>
-								Mostrar ocultes
-							</button>
-							<button
-								type="button"
-								className="btn"
-								onClick={() =>
-									onAddEntity(
-										activeRoute.kind === 'exhibitions' ? 'exhibition' : 'work',
-										activeRoute.kind,
-									)
-								}
-							>
-								{activeRoute.kind === 'exhibitions' ? '+ Afegir exposició' : '+ Afegir obra'}
-							</button>
-						</>
-					)}
-
-					{activeWork && activeWork.shop.available && (
-						<div className="admin-pills" role="group" aria-label="Vista de peça">
-							<button
-								type="button"
-								className="pill-btn preview-pill"
-								aria-pressed={activeRoute.kind === 'work'}
-								onClick={() =>
-									onNavigatePath(localeUrl(locale, `/${t(locale, 'gallery.path')}/${getSlug(activeWork, locale)}`))
-								}
-							>
-								Fitxa galeria
-							</button>
-							<button
-								type="button"
-								className="pill-btn preview-pill"
-								aria-pressed={activeRoute.kind === 'shopWork'}
-								onClick={() =>
-									onNavigatePath(
-										localeUrl(
-											locale,
-											`/${t(locale, 'shop.path')}/${t(locale, 'shop.article.path')}/${getSlug(activeWork, locale)}`,
-										),
-									)
-								}
-							>
-								Fitxa botiga
-							</button>
-						</div>
-					)}
-				</div>
-
-				<div className="studio-publish-group">
-					<div className="admin-pills" role="group" aria-label="Idioma">
-						{(['ca', 'es', 'en'] as const).map((code) => (
-							<button
-								key={code}
-								type="button"
-								className="pill-btn preview-pill"
-								aria-pressed={locale === code}
-								onClick={() => onSwitchLocale(code)}
-							>
-								{code.toUpperCase()}
-							</button>
-						))}
-					</div>
-
-					<div className="admin-pills" role="group" aria-label="Mida de pantalla">
-						{(Object.keys(VIEWPORT_DIMS) as PreviewViewport[]).map((vp) => (
-							<button
-								key={vp}
-								type="button"
-								className="pill-btn preview-pill"
-								aria-pressed={viewport === vp}
-								onClick={() => dispatch({ type: 'SET_VIEWPORT', viewport: vp })}
-							>
-								{VIEWPORT_DIMS[vp].label}
-							</button>
-						))}
-					</div>
-
-					{(editMode || activeHasDirtyOrDraft) && !isCollectionRoute && (
-						<>
-							{activePageKey && hasServerPageDraft && (
-								<button
-									type="button"
-									className="btn btn-quiet"
-									disabled={saving}
-									onClick={onDiscardDraft}
+						{isCollectionRoute && (
+							<>
+								<Separator orientation="vertical" className="hidden sm:block" />
+								<Button
+									variant={reorderMode ? 'secondary' : 'outline'}
+									size="sm"
+									aria-pressed={reorderMode}
+									className={reorderMode ? 'border-accent bg-accent/15 text-foreground' : ''}
+									onClick={() => dispatch({ type: 'TOGGLE_REORDER' })}
 								>
-									Descartar esborrany
-								</button>
-							)}
-							<button
-								type="button"
-								className="btn"
-								disabled={saving}
-								onClick={() => onSaveOrPublish('draft')}
-							>
-								Desar esborrany
-							</button>
-							<button
-								type="button"
-								className="btn btn-primary"
-								disabled={saving}
-								onClick={() => onSaveOrPublish('published')}
-							>
-								{saving ? 'Desant…' : 'Publicar'}
-							</button>
-						</>
-					)}
+									<ArrowUpDown className="size-3.5" aria-hidden="true" />
+									Mode reordenar
+								</Button>
+								<Button
+									variant={showHidden ? 'secondary' : 'outline'}
+									size="sm"
+									aria-pressed={showHidden}
+									className={showHidden ? 'border-accent bg-accent/15 text-foreground' : ''}
+									onClick={() => dispatch({ type: 'TOGGLE_SHOW_HIDDEN' })}
+								>
+									<Eye className="size-3.5" aria-hidden="true" />
+									Mostrar ocultes
+								</Button>
+								<Button
+									variant="outline"
+									size="sm"
+									onClick={() =>
+										onAddEntity(
+											activeRoute.kind === 'exhibitions' ? 'exhibition' : 'work',
+											activeRoute.kind,
+										)
+									}
+								>
+									<Plus className="size-3.5" aria-hidden="true" />
+									<span className="sr-only">+ </span>
+									{activeRoute.kind === 'exhibitions' ? 'Afegir exposició' : 'Afegir obra'}
+								</Button>
+							</>
+						)}
 
-					<button
-						type="button"
-						className="btn"
-						aria-expanded={detailsOpen}
-						onClick={() => dispatch({ type: 'TOGGLE_DETAILS' })}
-					>
-						Detalls i SEO
-					</button>
+						{activeWork && activeWork.shop.available && (
+							<SegmentedControl aria-label="Vista de peça">
+								<SegmentedOption
+									active={activeRoute.kind === 'work'}
+									onClick={() =>
+										onNavigatePath(localeUrl(locale, `/${t(locale, 'gallery.path')}/${getSlug(activeWork, locale)}`))
+									}
+								>
+									Fitxa galeria
+								</SegmentedOption>
+								<SegmentedOption
+									active={activeRoute.kind === 'shopWork'}
+									onClick={() =>
+										onNavigatePath(
+											localeUrl(
+												locale,
+												`/${t(locale, 'shop.path')}/${t(locale, 'shop.article.path')}/${getSlug(activeWork, locale)}`,
+											),
+										)
+									}
+								>
+									Fitxa botiga
+								</SegmentedOption>
+							</SegmentedControl>
+						)}
+					</div>
+
+					<div className="flex flex-wrap items-center gap-2">
+						<SegmentedControl aria-label="Idioma">
+							{(['ca', 'es', 'en'] as const).map((code) => (
+								<SegmentedOption key={code} active={locale === code} onClick={() => onSwitchLocale(code)}>
+									{code.toUpperCase()}
+								</SegmentedOption>
+							))}
+						</SegmentedControl>
+
+						<SegmentedControl aria-label="Mida de pantalla">
+							{(Object.keys(VIEWPORT_DIMS) as PreviewViewport[]).map((vp) => (
+								<SegmentedOption
+									key={vp}
+									active={viewport === vp}
+									onClick={() => dispatch({ type: 'SET_VIEWPORT', viewport: vp })}
+								>
+									<ViewportIcon vp={vp} />
+									{VIEWPORT_DIMS[vp].label}
+								</SegmentedOption>
+							))}
+						</SegmentedControl>
+
+						{(editMode || activeHasDirtyOrDraft) && !isCollectionRoute && (
+							<>
+								<Separator orientation="vertical" className="hidden sm:block" />
+								{activePageKey && hasServerPageDraft && (
+									<Button variant="ghost" size="sm" disabled={saving} onClick={onDiscardDraft}>
+										<Undo2 className="size-3.5" aria-hidden="true" />
+										Descartar esborrany
+									</Button>
+								)}
+								<Button variant="outline" size="sm" disabled={saving} onClick={() => onSaveOrPublish('draft')}>
+									Desar esborrany
+								</Button>
+								<Button variant="default" size="sm" disabled={saving} onClick={() => onSaveOrPublish('published')}>
+									{saving ? 'Desant…' : 'Publicar'}
+								</Button>
+							</>
+						)}
+
+						<Button
+							variant={detailsOpen ? 'secondary' : 'outline'}
+							size="sm"
+							aria-expanded={detailsOpen}
+							onClick={() => dispatch({ type: 'TOGGLE_DETAILS' })}
+						>
+							<PanelRight className="size-3.5" aria-hidden="true" />
+							Detalls i SEO
+						</Button>
+					</div>
 				</div>
 			</div>
 		</header>
