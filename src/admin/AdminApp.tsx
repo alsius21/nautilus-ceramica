@@ -1,11 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { getSession, listInquiries, login, logout, type AdminSessionState } from './api';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
 import { ExhibitionsPanel } from './ExhibitionsPanel';
 import { InquiriesPanel } from './InquiriesPanel';
 import { PagesPanel } from './PagesPanel';
 import { DictionaryProvider } from './SpellcheckField';
 import { StudioEditor } from './StudioEditor';
 import { WorksPanel } from './WorksPanel';
+import { loginFormSchema, type LoginFormValues } from './forms/login-schema';
+import { valibotResolver } from './forms/valibot-resolver';
+import { createAdminQueryClient } from './queries/client';
+import {
+	useFailedInquiriesCountQuery,
+	useLoginMutation,
+	useLogoutMutation,
+	useSessionQuery,
+} from './queries/cms';
 
 type TabKey = 'works' | 'exhibitions' | 'pages' | 'inquiries';
 type WorkspaceMode = 'studio' | 'backoffice';
@@ -21,13 +31,25 @@ function readInitialTheme(): 'light' | 'dark' {
 }
 
 export function AdminApp() {
-	const [session, setSession] = useState<AdminSessionState | null>(null);
-	const [loading, setLoading] = useState(true);
-	const [loadError, setLoadError] = useState('');
+	const [queryClient] = useState(createAdminQueryClient);
+	return (
+		<QueryClientProvider client={queryClient}>
+			<AdminAppInner />
+		</QueryClientProvider>
+	);
+}
+
+function AdminAppInner() {
 	const [tab, setTab] = useState<TabKey>('works');
 	const [workspace, setWorkspace] = useState<WorkspaceMode>('studio');
-	const [failedEmails, setFailedEmails] = useState(0);
 	const [theme, setTheme] = useState<'light' | 'dark'>(readInitialTheme);
+
+	const sessionQuery = useSessionQuery();
+	const session = sessionQuery.data ?? null;
+	const isAuthenticated = Boolean(session?.configured && session.authenticated);
+	const failedEmailsQuery = useFailedInquiriesCountQuery(isAuthenticated);
+	const failedEmails = failedEmailsQuery.data ?? 0;
+	const logoutMutation = useLogoutMutation();
 
 	useEffect(() => {
 		document.documentElement.dataset.theme = theme;
@@ -36,29 +58,7 @@ export function AdminApp() {
 		} catch { /* ignore */ }
 	}, [theme]);
 
-	const refreshSession = async () => {
-		setLoading(true);
-		setLoadError('');
-		try {
-			const next = await getSession();
-			setSession(next);
-			if (next.configured && next.authenticated) {
-				listInquiries({ emailStatus: 'failed' })
-					.then((rows) => setFailedEmails(rows.length))
-					.catch(() => {});
-			}
-		} catch (err) {
-			setLoadError(err instanceof Error ? err.message : 'No s’ha pogut verificar la sessió.');
-		} finally {
-			setLoading(false);
-		}
-	};
-
-	useEffect(() => {
-		void refreshSession();
-	}, []);
-
-	if (loading) {
+	if (sessionQuery.isLoading) {
 		return (
 			<main className="admin-login-wrap">
 				<div className="admin-card admin-login-card">
@@ -69,13 +69,17 @@ export function AdminApp() {
 		);
 	}
 
-	if (loadError) {
+	if (sessionQuery.error) {
+		const loadError =
+			sessionQuery.error instanceof Error
+				? sessionQuery.error.message
+				: 'No s’ha pogut verificar la sessió.';
 		return (
 			<main className="admin-login-wrap">
 				<div className="admin-card admin-login-card">
 					<h1 className="admin-title">Error de connexió</h1>
 					<p className="status-banner" data-tone="error" role="alert">{loadError}</p>
-					<button type="button" className="btn btn-primary" onClick={() => void refreshSession()}>
+					<button type="button" className="btn btn-primary" onClick={() => void sessionQuery.refetch()}>
 						Reintentar
 					</button>
 				</div>
@@ -98,7 +102,7 @@ export function AdminApp() {
 	}
 
 	if (!session.authenticated) {
-		return <LoginView methods={session.methods} onAuthenticated={() => void refreshSession()} />;
+		return <LoginView methods={session.methods} />;
 	}
 
 	if (workspace === 'studio') {
@@ -115,8 +119,7 @@ export function AdminApp() {
 						setWorkspace('backoffice');
 					}}
 					onLogout={async () => {
-						await logout();
-						await refreshSession();
+						await logoutMutation.mutateAsync();
 					}}
 				/>
 			</DictionaryProvider>
@@ -179,10 +182,8 @@ export function AdminApp() {
 							<button
 								type="button"
 								className="btn"
-								onClick={async () => {
-									await logout();
-									await refreshSession();
-								}}
+								disabled={logoutMutation.isPending}
+								onClick={() => void logoutMutation.mutateAsync()}
 							>
 								Tancar sessió
 							</button>
@@ -196,7 +197,7 @@ export function AdminApp() {
 					{tab === 'works' && <WorksPanel />}
 					{tab === 'exhibitions' && <ExhibitionsPanel />}
 					{tab === 'pages' && <PagesPanel />}
-					{tab === 'inquiries' && <InquiriesPanel onChanged={setFailedEmails} />}
+					{tab === 'inquiries' && <InquiriesPanel />}
 				</DictionaryProvider>
 			</main>
 		</div>
@@ -205,29 +206,32 @@ export function AdminApp() {
 
 function LoginView({
 	methods,
-	onAuthenticated,
 }: {
 	methods: { cfAccess: boolean; passwordAuth: boolean };
-	onAuthenticated: () => void;
 }) {
-	const [email, setEmail] = useState('');
-	const [password, setPassword] = useState('');
-	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState('');
+	const loginMutation = useLoginMutation();
+	const {
+		register,
+		handleSubmit,
+		formState: { errors },
+	} = useForm<LoginFormValues>({
+		resolver: valibotResolver(loginFormSchema),
+		defaultValues: { email: '', password: '' },
+	});
 
-	const submit = async (event: React.FormEvent) => {
-		event.preventDefault();
-		setBusy(true);
-		setError('');
-		try {
-			await login(email.trim(), password);
-			onAuthenticated();
-		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Credencials incorrectes.');
-		} finally {
-			setBusy(false);
-		}
-	};
+	const submit = handleSubmit(async (values) => {
+		await loginMutation.mutateAsync({
+			email: values.email.trim(),
+			password: values.password,
+		});
+	});
+
+	const serverError =
+		loginMutation.error instanceof Error
+			? loginMutation.error.message
+			: loginMutation.isError
+				? 'Credencials incorrectes.'
+				: '';
 
 	return (
 		<main className="admin-login-wrap">
@@ -245,24 +249,28 @@ function LoginView({
 							<input
 								type="email"
 								autoComplete="email"
-								value={email}
-								onChange={(e) => setEmail(e.target.value)}
 								required
+								{...register('email')}
 							/>
+							{errors.email?.message && (
+								<span className="field-error" role="alert">{errors.email.message}</span>
+							)}
 						</label>
 						<label className="field">
 							<span className="field-label">Contrasenya</span>
 							<input
 								type="password"
 								autoComplete="current-password"
-								value={password}
-								onChange={(e) => setPassword(e.target.value)}
 								required
+								{...register('password')}
 							/>
+							{errors.password?.message && (
+								<span className="field-error" role="alert">{errors.password.message}</span>
+							)}
 						</label>
-						{error && <p className="status-banner" data-tone="error" role="alert">{error}</p>}
-						<button type="submit" className="btn btn-primary" disabled={busy}>
-							{busy ? 'Entrant…' : 'Entrar al taller'}
+						{serverError && <p className="status-banner" data-tone="error" role="alert">{serverError}</p>}
+						<button type="submit" className="btn btn-primary" disabled={loginMutation.isPending}>
+							{loginMutation.isPending ? 'Entrant…' : 'Entrar al taller'}
 						</button>
 					</div>
 				) : (

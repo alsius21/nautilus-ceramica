@@ -7,6 +7,10 @@
   "include": [
     "src/vite-env.d.ts",
     "src/components.tsx",
+    "src/components/**/*.ts",
+    "src/components/**/*.tsx",
+    "src/features/**/*.ts",
+    "src/features/**/*.tsx",
     "src/ThemeControl.tsx",
     "src/App.tsx",
     "src/main.tsx",

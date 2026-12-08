@@ -1,25 +1,32 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useForm, useWatch } from 'react-hook-form';
 import type { ContentLifecycleStatus, ExhibitionContent, SiteSnapshot } from '@/lib/content';
 import type { Locale } from '@/i18n';
+import { previewImageSrc } from './api';
+import { ControlledSpellcheckField } from './forms/ControlledSpellcheckField';
 import {
-	createExhibition,
-	listExhibitions,
-	previewImageSrc,
-	reorderExhibitions,
-	setExhibitionStatus,
-	updateExhibition,
-} from './api';
-import { finalizePhotosForSave, fromContentImages, ImageManager, type EditablePhoto } from './ImageManager';
+	buildExhibitionDraftPreview,
+	buildExhibitionPayload,
+	exhibitionFormSchema,
+	exhibitionToFormValues,
+	type ExhibitionFormValues,
+} from './forms/exhibition-schema';
+import { firstFormErrorMessage, valibotResolver } from './forms/valibot-resolver';
+import { fromContentImages, ImageManager, type EditablePhoto } from './ImageManager';
 import { LivePreviewPane, type PreviewRouteOption } from './LivePreviewPane';
 import { slugifyClient } from './media-processor';
+import { adminQueryKeys } from './queries/client';
+import {
+	useExhibitionsQuery,
+	useReorderExhibitionsMutation,
+	useSaveExhibitionMutation,
+	useSetExhibitionStatusMutation,
+} from './queries/cms';
 import { RevisionHistory } from './RevisionList';
 import { analyzeExhibitionSeo, toAuditImages } from './seo-analyzer';
 import { SeoAuditPanel } from './SeoAuditPanel';
-import { SpellcheckField } from './SpellcheckField';
 import { useAdminSnapshot, useWorkspaceViewMode } from './useAdminSnapshot';
-
-const DRAFT_PLACEHOLDER_SVG =
-	"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='800'%3E%3Crect width='100%25' height='100%25' fill='%23d7d9ce'/%3E%3C/svg%3E";
 
 function focusFieldByKey(fieldKey: string) {
 	const target = document.querySelector<HTMLElement>(`[data-field-key="${CSS.escape(fieldKey)}"]`);
@@ -40,39 +47,27 @@ const STATUS_LABELS: Record<ContentLifecycleStatus, string> = {
 };
 
 export function ExhibitionsPanel() {
-	const [items, setItems] = useState<ExhibitionContent[]>([]);
-	const [loading, setLoading] = useState(true);
+	const exhibitionsQuery = useExhibitionsQuery();
+	const reorderMutation = useReorderExhibitionsMutation();
+	const setStatusMutation = useSetExhibitionStatusMutation();
+
+	const items = exhibitionsQuery.data ?? [];
+	const loading = exhibitionsQuery.isLoading;
+
 	const [editing, setEditing] = useState<{ open: boolean; item?: ExhibitionContent }>({ open: false });
 	const [banner, setBanner] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
 	const [busySlug, setBusySlug] = useState<string | null>(null);
-
-	const load = async () => {
-		setLoading(true);
-		try {
-			setItems(await listExhibitions());
-		} catch (err) {
-			setBanner({ text: err instanceof Error ? err.message : 'Error carregant exposicions.', tone: 'error' });
-		} finally {
-			setLoading(false);
-		}
-	};
-
-	useEffect(() => {
-		void load();
-	}, []);
 
 	const move = async (index: number, dir: -1 | 1) => {
 		const target = index + dir;
 		if (target < 0 || target >= items.length) return;
 		const copy = [...items];
-		[copy[index], copy[target]] = [copy[target], copy[index]];
-		setItems(copy);
+		[copy[index], copy[target]] = [copy[target]!, copy[index]!];
 		try {
-			setItems(await reorderExhibitions(copy.map((e) => e.slug)));
+			await reorderMutation.mutateAsync(copy.map((e) => e.slug));
 			setBanner({ text: 'Ordre d’exposicions actualitzat.', tone: 'ok' });
 		} catch (err) {
 			setBanner({ text: err instanceof Error ? err.message : 'Error ordenant exposicions.', tone: 'error' });
-			void load();
 		}
 	};
 
@@ -83,13 +78,15 @@ export function ExhibitionsPanel() {
 				catalogExhibitions={items}
 				onBack={() => setEditing({ open: false })}
 				onSaved={async (saved) => {
-					await load();
 					setBanner({ text: `Exposició «${saved.title.ca}» desada.`, tone: 'ok' });
 					setEditing({ open: false });
 				}}
 			/>
 		);
 	}
+
+	const loadError = exhibitionsQuery.error instanceof Error ? exhibitionsQuery.error.message : null;
+	const activeBanner = banner ?? (loadError ? { text: loadError, tone: 'error' as const } : null);
 
 	return (
 		<div className="stack-lg">
@@ -103,7 +100,7 @@ export function ExhibitionsPanel() {
 				</button>
 			</div>
 
-			{banner && <p className="status-banner" data-tone={banner.tone} role="status">{banner.text}</p>}
+			{activeBanner && <p className="status-banner" data-tone={activeBanner.tone} role="status">{activeBanner.text}</p>}
 
 			{loading ? (
 				<p className="field-hint">Carregant exposicions…</p>
@@ -124,8 +121,8 @@ export function ExhibitionsPanel() {
 									</div>
 								</div>
 								<div className="work-row-controls">
-									<button type="button" className="btn btn-icon" disabled={index === 0} aria-label="Pujar exposició" onClick={() => move(index, -1)}>↑</button>
-									<button type="button" className="btn btn-icon" disabled={index === items.length - 1} aria-label="Baixar exposició" onClick={() => move(index, 1)}>↓</button>
+									<button type="button" className="btn btn-icon" disabled={index === 0} aria-label="Pujar exposició" onClick={() => void move(index, -1)}>↑</button>
+									<button type="button" className="btn btn-icon" disabled={index === items.length - 1} aria-label="Baixar exposició" onClick={() => void move(index, 1)}>↓</button>
 									<button type="button" className="btn" onClick={() => setEditing({ open: true, item: ex })}>Editar</button>
 									<button
 										type="button"
@@ -135,8 +132,7 @@ export function ExhibitionsPanel() {
 											setBusySlug(ex.slug);
 											try {
 												const nextStatus = status === 'archived' ? 'published' : 'archived';
-												await setExhibitionStatus(ex.slug, nextStatus);
-												await load();
+												await setStatusMutation.mutateAsync({ slug: ex.slug, status: nextStatus });
 											} finally {
 												setBusySlug(null);
 											}
@@ -166,93 +162,36 @@ function ExhibitionForm({
 	onSaved: (saved: ExhibitionContent) => Promise<void>;
 }) {
 	const isEdit = Boolean(exhibition);
-	const [slug, setSlug] = useState(exhibition?.slug ?? '');
-	const [url, setUrl] = useState(exhibition?.url ?? '');
-	const [venueCa, setVenueCa] = useState(exhibition?.venue.ca ?? '');
-	const [venueEs, setVenueEs] = useState(exhibition?.venue.es ?? '');
-	const [venueEn, setVenueEn] = useState(exhibition?.venue.en ?? '');
-	const [titleCa, setTitleCa] = useState(exhibition?.title.ca ?? '');
-	const [titleEs, setTitleEs] = useState(exhibition?.title.es ?? '');
-	const [titleEn, setTitleEn] = useState(exhibition?.title.en ?? '');
-	const [descCa, setDescCa] = useState(exhibition?.description.ca ?? '');
-	const [descEs, setDescEs] = useState(exhibition?.description.es ?? '');
-	const [descEn, setDescEn] = useState(exhibition?.description.en ?? '');
-	const [metaCa, setMetaCa] = useState(exhibition?.meta.ca ?? '');
-	const [metaEs, setMetaEs] = useState(exhibition?.meta.es ?? '');
-	const [metaEn, setMetaEn] = useState(exhibition?.meta.en ?? '');
+	const queryClient = useQueryClient();
+	const saveMutation = useSaveExhibitionMutation();
+	const defaultValues = useMemo(() => exhibitionToFormValues(exhibition), [exhibition]);
+
+	const {
+		control,
+		register,
+		handleSubmit,
+		getValues,
+		setValue,
+	} = useForm<ExhibitionFormValues>({
+		resolver: valibotResolver(exhibitionFormSchema),
+		defaultValues,
+	});
+
+	const watchedValues = useWatch({ control, defaultValue: defaultValues }) as ExhibitionFormValues;
+	const deferredValues = useDeferredValue(watchedValues);
+
 	const [photos, setPhotos] = useState<EditablePhoto[]>(() => (exhibition ? fromContentImages(exhibition.images) : []));
-	const [busy, setBusy] = useState(false);
+	const deferredPhotos = useDeferredValue(photos);
 	const [error, setError] = useState('');
 	const [previewLocale, setPreviewLocale] = useState<Locale>('ca');
 	const [activeField, setActiveField] = useState<string | null>(null);
 	const baseSnapshot = useAdminSnapshot();
 	const { isWide, viewMode, setViewMode } = useWorkspaceViewMode();
 
-	const { draftEx, blobUrlMap } = useMemo(() => {
-		const fallbackTitle = titleCa.trim() || 'Nova exposició';
-		const resolvedSlug = exhibition?.slug ?? (slugifyClient(slug || fallbackTitle) || 'nova-exposicio');
-		const blobs: Record<string, string> = {};
-		const draftImages =
-			photos.length > 0
-				? photos.map((p, idx) => {
-						const file = p.existing?.file ?? `exhibitions/${resolvedSlug}-${idx}`;
-						if (!p.existing || p.variants) {
-							blobs[file] = p.previewUrl;
-						}
-						return {
-							file,
-							width: p.variants?.width ?? p.existing?.width ?? 1200,
-							height: p.variants?.height ?? p.existing?.height ?? 800,
-							smallWidth: p.variants?.smallWidth ?? p.existing?.smallWidth,
-							source: p.variants ? undefined : p.existing?.source,
-							r2Key: p.variants ? undefined : p.existing?.r2Key,
-							smallR2Key: p.variants ? undefined : p.existing?.smallR2Key,
-							ogR2Key: p.variants ? undefined : p.existing?.ogR2Key,
-							variants: p.variants ? undefined : p.existing?.variants,
-							alt: {
-								ca: p.alt.ca.trim() || fallbackTitle,
-								es: p.alt.es.trim() || titleEs.trim() || fallbackTitle,
-								en: p.alt.en.trim() || titleEn.trim() || fallbackTitle,
-							},
-						};
-					})
-				: [
-						(() => {
-							const file = `exhibitions/${resolvedSlug}-0`;
-							blobs[file] = DRAFT_PLACEHOLDER_SVG;
-							return { file, width: 1200, height: 800, alt: { ca: fallbackTitle, es: fallbackTitle, en: fallbackTitle } };
-						})(),
-					];
-
-		const nextEx: ExhibitionContent = {
-			slug: resolvedSlug,
-			status: exhibition?.status ?? 'published',
-			url: url.trim() || undefined,
-			venue: {
-				ca: venueCa.trim() || 'Barcelona',
-				es: venueEs.trim() || venueCa.trim() || 'Barcelona',
-				en: venueEn.trim() || venueCa.trim() || 'Barcelona',
-			},
-			title: {
-				ca: fallbackTitle,
-				es: titleEs.trim() || fallbackTitle,
-				en: titleEn.trim() || fallbackTitle,
-			},
-			description: {
-				ca: descCa.trim() || fallbackTitle,
-				es: descEs.trim() || descCa.trim() || fallbackTitle,
-				en: descEn.trim() || descCa.trim() || fallbackTitle,
-			},
-			meta: {
-				ca: metaCa.trim() || descCa.trim().slice(0, 158),
-				es: metaEs.trim() || (descEs.trim() || descCa.trim()).slice(0, 158),
-				en: metaEn.trim() || (descEn.trim() || descCa.trim()).slice(0, 158),
-			},
-			images: draftImages,
-		};
-
-		return { draftEx: nextEx, blobUrlMap: blobs };
-	}, [exhibition, slug, url, venueCa, venueEs, venueEn, titleCa, titleEs, titleEn, descCa, descEs, descEn, metaCa, metaEs, metaEn, photos]);
+	const { draftEx, blobUrlMap } = useMemo(
+		() => buildExhibitionDraftPreview({ values: deferredValues, photos: deferredPhotos, exhibition }),
+		[deferredValues, deferredPhotos, exhibition],
+	);
 
 	const previewSnapshot = useMemo<SiteSnapshot>(() => {
 		const others = (catalogExhibitions.length > 0 ? catalogExhibitions : baseSnapshot.exhibitions).filter(
@@ -291,14 +230,14 @@ function ExhibitionForm({
 			analyzeExhibitionSeo({
 				exhibition: draftEx,
 				rawFields: {
-					title: { ca: titleCa, es: titleEs, en: titleEn },
-					description: { ca: descCa, es: descEs, en: descEn },
-					meta: { ca: metaCa, es: metaEs, en: metaEn },
+					title: { ca: deferredValues.titleCa ?? '', es: deferredValues.titleEs ?? '', en: deferredValues.titleEn ?? '' },
+					description: { ca: deferredValues.descCa ?? '', es: deferredValues.descEs ?? '', en: deferredValues.descEn ?? '' },
+					meta: { ca: deferredValues.metaCa ?? '', es: deferredValues.metaEs ?? '', en: deferredValues.metaEn ?? '' },
 				},
-				images: toAuditImages(photos),
+				images: toAuditImages(deferredPhotos),
 				catalogExhibitions,
 			}),
-		[draftEx, titleCa, titleEs, titleEn, descCa, descEs, descEn, metaCa, metaEs, metaEn, photos, catalogExhibitions],
+		[draftEx, deferredValues, deferredPhotos, catalogExhibitions],
 	);
 
 	const handleSelectField = (fieldKey: string) => {
@@ -307,63 +246,33 @@ function ExhibitionForm({
 		window.requestAnimationFrame(() => focusFieldByKey(fieldKey));
 	};
 
-	const submitWithStatus = async (status: ContentLifecycleStatus) => {
+	const submitWithStatus = (status: ContentLifecycleStatus) => {
 		setError('');
-		if (!titleCa.trim() || !venueCa.trim() || !descCa.trim()) {
-			setError('Cal indicar títol, lloc i descripció en català.');
-			return;
-		}
-		if (photos.length === 0) {
-			setError('Cal almenys una fotografia.');
-			return;
-		}
-		const resolvedSlug = exhibition?.slug ?? (slugifyClient(slug || titleCa) || 'exposicio');
-		setBusy(true);
-		try {
-			const fallbackTitle = {
-				ca: titleCa.trim(),
-				es: titleEs.trim() || titleCa.trim(),
-				en: titleEn.trim() || titleCa.trim(),
-			};
-			const images = await finalizePhotosForSave({
-				photos,
-				entityType: 'exhibitions',
-				entityId: resolvedSlug,
-				fallbackTitle,
-			});
-			const payload: Partial<ExhibitionContent> = {
-				slug: resolvedSlug,
-				status,
-				url: url.trim() || undefined,
-				venue: {
-					ca: venueCa.trim(),
-					es: venueEs.trim() || venueCa.trim(),
-					en: venueEn.trim() || venueCa.trim(),
-				},
-				title: fallbackTitle,
-				description: {
-					ca: descCa.trim(),
-					es: descEs.trim() || descCa.trim(),
-					en: descEn.trim() || descCa.trim(),
-				},
-				meta:
-					metaCa.trim() || metaEs.trim() || metaEn.trim()
-						? {
-								ca: metaCa.trim(),
-								es: metaEs.trim(),
-								en: metaEn.trim(),
-							}
-						: undefined,
-				images,
-			};
-			const saved = isEdit && exhibition ? await updateExhibition(exhibition.slug, payload) : await createExhibition(payload);
-			await onSaved(saved);
-		} catch (err) {
-			setError(err instanceof Error ? err.message : 'No s’ha pogut desar l’exposició.');
-		} finally {
-			setBusy(false);
-		}
+		void handleSubmit(
+			async (values) => {
+				if (photos.length === 0) {
+					setError('Cal almenys una fotografia.');
+					return;
+				}
+				try {
+					const payload = await buildExhibitionPayload({ values, photos, exhibition, status });
+					const saved = await saveMutation.mutateAsync({
+						isEdit,
+						slug: exhibition?.slug,
+						payload,
+					});
+					await onSaved(saved);
+				} catch (err) {
+					setError(err instanceof Error ? err.message : 'No s’ha pogut desar l’exposició.');
+				}
+			},
+			(formErrors) => {
+				setError(firstFormErrorMessage(formErrors) ?? 'Cal indicar títol, lloc i descripció en català.');
+			},
+		)();
 	};
+
+	const busy = saveMutation.isPending;
 
 	return (
 		<div className="stack-lg">
@@ -401,94 +310,102 @@ function ExhibitionForm({
 				{viewMode !== 'preview' && (
 					<div className={viewMode === 'split' ? 'stack-lg' : 'editor-layout'}>
 						<div className="stack-lg">
-					<section className="admin-card stack-md">
-						<div className="grid-2">
-							<SpellcheckField
-								label="Títol (CA)"
-								locale="ca"
-								fieldKey="title.ca"
-								value={titleCa}
-								onChange={setTitleCa}
-								onBlur={() => { if (!slug.trim() && titleCa.trim()) setSlug(slugifyClient(titleCa)); }}
-								required
+							<section className="admin-card stack-md">
+								<div className="grid-2">
+									<ControlledSpellcheckField
+										control={control}
+										name="titleCa"
+										label="Títol (CA)"
+										locale="ca"
+										fieldKey="title.ca"
+										onBlurExtra={() => {
+											if (!getValues('slug').trim() && getValues('titleCa').trim()) {
+												setValue('slug', slugifyClient(getValues('titleCa')), { shouldDirty: true });
+											}
+										}}
+										required
+									/>
+									<ControlledSpellcheckField
+										control={control}
+										name="venueCa"
+										label="Lloc (CA)"
+										locale="ca"
+										fieldKey="venue.ca"
+										required
+									/>
+								</div>
+								<div className="grid-2">
+									<label className="field">
+										<span className="field-label">Slug URL</span>
+										<input spellCheck={false} data-field-key="slug.ca" disabled={isEdit} required {...register('slug')} />
+									</label>
+									<label className="field">
+										<span className="field-label">Web externa (opcional)</span>
+										<input spellCheck={false} type="url" placeholder="https://…" {...register('url')} />
+									</label>
+								</div>
+								<ControlledSpellcheckField
+									control={control}
+									name="descCa"
+									label="Descripció (CA)"
+									locale="ca"
+									multiline
+									rows={4}
+									fieldKey="description.ca"
+									required
+								/>
+								<ControlledSpellcheckField
+									control={control}
+									name="metaCa"
+									label="Meta descripció SEO (CA)"
+									locale="ca"
+									fieldKey="meta.ca"
+									placeholder="Opcional · Si es deixa buit, es resumeix de la descripció"
+								/>
+							</section>
+
+							<section className="admin-card stack-md" data-field-key="photos">
+								<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>Fotografies</h2>
+								<ImageManager photos={photos} onChange={setPhotos} />
+							</section>
+
+							<section className="admin-card stack-md">
+								<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>Traduccions (ES / EN)</h2>
+								<div className="grid-2">
+									<ControlledSpellcheckField control={control} name="titleEs" label="Títol (ES)" locale="es" fieldKey="title.es" />
+									<ControlledSpellcheckField control={control} name="titleEn" label="Títol (EN)" locale="en" fieldKey="title.en" />
+									<ControlledSpellcheckField control={control} name="venueEs" label="Lloc (ES)" locale="es" />
+									<ControlledSpellcheckField control={control} name="venueEn" label="Lloc (EN)" locale="en" />
+								</div>
+								<ControlledSpellcheckField control={control} name="descEs" label="Descripció (ES)" locale="es" multiline rows={3} fieldKey="description.es" />
+								<ControlledSpellcheckField control={control} name="descEn" label="Descripció (EN)" locale="en" multiline rows={3} fieldKey="description.en" />
+								<div className="grid-2">
+									<ControlledSpellcheckField control={control} name="metaEs" label="Meta descripció SEO (ES)" locale="es" fieldKey="meta.es" placeholder="Opcional" />
+									<ControlledSpellcheckField control={control} name="metaEn" label="Meta descripció SEO (EN)" locale="en" fieldKey="meta.en" placeholder="Opcional" />
+								</div>
+							</section>
+						</div>
+
+						<aside className="stack-lg">
+							<SeoAuditPanel
+								report={seoReport}
+								previewImageUrl={photos[0]?.previewUrl}
+								onFocusField={handleSelectField}
 							/>
-							<SpellcheckField
-								label="Lloc (CA)"
-								locale="ca"
-								fieldKey="venue.ca"
-								value={venueCa}
-								onChange={setVenueCa}
-								required
-							/>
-						</div>
-						<div className="grid-2">
-							<label className="field">
-								<span className="field-label">Slug URL</span>
-								<input spellCheck={false} data-field-key="slug.ca" value={slug} onChange={(e) => setSlug(e.target.value)} disabled={isEdit} required />
-							</label>
-							<label className="field">
-								<span className="field-label">Web externa (opcional)</span>
-								<input spellCheck={false} type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
-							</label>
-						</div>
-						<SpellcheckField
-							label="Descripció (CA)"
-							locale="ca"
-							multiline
-							rows={4}
-							fieldKey="description.ca"
-							value={descCa}
-							onChange={setDescCa}
-							required
-						/>
-						<SpellcheckField
-							label="Meta descripció SEO (CA)"
-							locale="ca"
-							fieldKey="meta.ca"
-							value={metaCa}
-							onChange={setMetaCa}
-							placeholder="Opcional · Si es deixa buit, es resumeix de la descripció"
-						/>
-					</section>
-
-					<section className="admin-card stack-md" data-field-key="photos">
-						<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>Fotografies</h2>
-						<ImageManager photos={photos} onChange={setPhotos} />
-					</section>
-
-					<section className="admin-card stack-md">
-						<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>Traduccions (ES / EN)</h2>
-						<div className="grid-2">
-							<SpellcheckField label="Títol (ES)" locale="es" fieldKey="title.es" value={titleEs} onChange={setTitleEs} />
-							<SpellcheckField label="Títol (EN)" locale="en" fieldKey="title.en" value={titleEn} onChange={setTitleEn} />
-							<SpellcheckField label="Lloc (ES)" locale="es" value={venueEs} onChange={setVenueEs} />
-							<SpellcheckField label="Lloc (EN)" locale="en" value={venueEn} onChange={setVenueEn} />
-						</div>
-						<SpellcheckField label="Descripció (ES)" locale="es" multiline rows={3} fieldKey="description.es" value={descEs} onChange={setDescEs} />
-						<SpellcheckField label="Descripció (EN)" locale="en" multiline rows={3} fieldKey="description.en" value={descEn} onChange={setDescEn} />
-						<div className="grid-2">
-							<SpellcheckField label="Meta descripció SEO (ES)" locale="es" fieldKey="meta.es" value={metaEs} onChange={setMetaEs} placeholder="Opcional" />
-							<SpellcheckField label="Meta descripció SEO (EN)" locale="en" fieldKey="meta.en" value={metaEn} onChange={setMetaEn} placeholder="Opcional" />
-						</div>
-					</section>
-				</div>
-
-				<aside className="stack-lg">
-					<SeoAuditPanel
-						report={seoReport}
-						previewImageUrl={photos[0]?.previewUrl}
-						onFocusField={handleSelectField}
-					/>
-					{isEdit && exhibition && (
-						<RevisionHistory
-							entityType="exhibition"
-							entityId={exhibition.slug}
-							onReverted={async () => {
-								await onSaved(exhibition);
-							}}
-						/>
-					)}
-				</aside>
+							{isEdit && exhibition && (
+								<RevisionHistory
+									entityType="exhibition"
+									entityId={exhibition.slug}
+									onReverted={async () => {
+										await Promise.all([
+											queryClient.invalidateQueries({ queryKey: adminQueryKeys.exhibitions() }),
+											queryClient.invalidateQueries({ queryKey: adminQueryKeys.redirects() }),
+										]);
+										await onSaved(exhibition);
+									}}
+								/>
+							)}
+						</aside>
 					</div>
 				)}
 

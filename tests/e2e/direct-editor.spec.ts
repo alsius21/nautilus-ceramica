@@ -230,3 +230,41 @@ test('Direct Visual Studio Editor supports inline drafts/publish, reorder via ar
 	expect(consoleErrors).toEqual([]);
 	expect(pageErrors).toEqual([]);
 });
+
+test('StudioEditor native dialogs support Escape close, single-dialog modality, and focus restoration', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto(servers.adminOrigin);
+	await page.getByLabel('Correu').fill('zara@nautilusceramica.com');
+	await page.getByLabel('Contrasenya').fill('nautilus-test-pass-2026');
+	await page.getByRole('button', { name: 'Entrar al taller' }).click();
+
+	const frame = page.frameLocator('iframe[title="Editor visual en directe de la pàgina"]');
+	await expect(frame.locator('#studio-title')).toBeVisible();
+
+	// 1. Details drawer opens as modal <dialog>, closes on Escape, and restores focus to trigger
+	const detailsBtn = page.getByRole('button', { name: 'Detalls i SEO' });
+	await detailsBtn.focus();
+	await detailsBtn.click();
+	const detailsDialog = page.getByRole('dialog', { name: 'Detalls, traduccions i SEO' });
+	await expect(detailsDialog).toBeVisible();
+	await expect(page.locator('dialog[open]')).toHaveCount(1);
+
+	await page.keyboard.press('Escape');
+	await expect(detailsDialog).toBeHidden();
+	await expect(detailsBtn).toBeFocused();
+
+	// 2. Shop popover opens as native <dialog> and closes on Escape
+	await page.getByRole('button', { name: 'Botiga', exact: true }).click();
+	await expect(frame.locator('.studio-card a').first()).toBeVisible();
+	await frame.locator('.studio-card a').first().click();
+	await expect(frame.locator('.studio-piece-meta')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Editar' }).click();
+	await frame.locator('.studio-piece-meta').click();
+	const shopDialog = page.getByRole('dialog', { name: 'Botiga, categoria i mides' });
+	await expect(shopDialog).toBeVisible();
+	await expect(page.locator('dialog[open]')).toHaveCount(1);
+
+	await page.keyboard.press('Escape');
+	await expect(shopDialog).toBeHidden();
+});

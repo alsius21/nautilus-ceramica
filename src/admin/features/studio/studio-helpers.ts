@@ -1,0 +1,277 @@
+import { t, type Locale } from '@/i18n';
+import {
+	defaultSnapshot,
+	type AboutContent,
+	type ContentImage,
+	type CookiesContent,
+	type ExhibitionContent,
+	type HomeContent,
+	type LegalContent,
+	type ShopStatus,
+	type SiteSnapshot,
+	type WorkContent,
+} from '@/lib/content';
+import { localeUrl, resolveRoute, type Route } from '@/routes';
+import type { AdminPageKey, EditorialPagesMap, SlugRedirectEntry } from '../../api';
+import type { EditablePhoto } from '../../ImageManager';
+import { slugifyClient } from '../../media-processor';
+import type { PreviewExhibitionMeta, PreviewWorkMeta } from '../../preview-entry';
+import { analyzeEditorialPageSeo, analyzeExhibitionSeo, analyzeWorkSeo, toAuditImages } from '../../seo-analyzer';
+import type { SeoAuditReport } from '../../seo-rules';
+import { makePlaceholderDraftImage } from '../../studio-templates';
+import type { PreviewViewport } from './studio-reducer';
+
+export type BackofficeTab = 'works' | 'exhibitions' | 'pages' | 'inquiries';
+export type EditablePageKey = Exclude<AdminPageKey, 'studio'>;
+export type DraftPagesState = {
+	home: Record<Locale, HomeContent>;
+	about: Record<Locale, AboutContent>;
+	legal: Record<Locale, LegalContent>;
+	cookies: Record<Locale, CookiesContent>;
+};
+
+export const VIEWPORT_DIMS: Record<PreviewViewport, { label: string; width: number; height: number }> = {
+	mobile: { label: 'Mòbil 375', width: 375, height: 700 },
+	tablet: { label: 'Tauleta 768', width: 768, height: 840 },
+	desktop: { label: 'Escriptori', width: 1440, height: 880 },
+};
+
+export const SHOP_STATUS_LABELS: Record<ShopStatus, string> = {
+	available: 'Disponible',
+	reserved: 'Reservada',
+	sold: 'Venuda',
+	made_to_order: 'Fet per encàrrec',
+	inquiry: 'A consultar',
+};
+
+export function cloneValue<T>(v: T): T {
+	return JSON.parse(JSON.stringify(v)) as T;
+}
+
+export function pageKeyFromRoute(kind: Route['kind']): EditablePageKey | null {
+	if (kind === 'home' || kind === 'gallery' || kind === 'shop' || kind === 'exhibitions') return 'home';
+	if (kind === 'about' || kind === 'legal' || kind === 'cookies') return kind;
+	return null;
+}
+
+export function uniqueSlug(
+	rawTitle: string,
+	usedSlugs: ReadonlySet<string>,
+	fallback: string,
+): string {
+	const base = slugifyClient(rawTitle) || fallback;
+	if (!usedSlugs.has(base)) return base;
+	let i = 2;
+	while (usedSlugs.has(`${base}-${i}`)) i += 1;
+	return `${base}-${i}`;
+}
+
+export function pagePathForSection(
+	section: 'home' | 'gallery' | 'shop' | 'exhibitions' | 'about' | 'legal' | 'cookies',
+	locale: Locale,
+): string {
+	switch (section) {
+		case 'home':
+			return localeUrl(locale, '/');
+		case 'gallery':
+			return localeUrl(locale, `/${t(locale, 'gallery.path')}`);
+		case 'shop':
+			return localeUrl(locale, `/${t(locale, 'shop.path')}`);
+		case 'exhibitions':
+			return localeUrl(locale, `/${t(locale, 'exhibitions.path')}`);
+		case 'about':
+			return localeUrl(locale, `/${t(locale, 'about.path')}`);
+		case 'legal':
+			return localeUrl(locale, `/${t(locale, 'legal.path')}`);
+		case 'cookies':
+			return localeUrl(locale, `/${t(locale, 'cookie.path')}`);
+	}
+}
+
+export function buildStudioPreviewData({
+	allWorks,
+	allExhibitions,
+	photosByKey,
+	editMode,
+	showHidden,
+	activePath,
+	locale,
+	draftPages,
+	pagesMap,
+}: {
+	allWorks: WorkContent[];
+	allExhibitions: ExhibitionContent[];
+	photosByKey: Record<string, EditablePhoto[]>;
+	editMode: boolean;
+	showHidden: boolean;
+	activePath: string;
+	locale: Locale;
+	draftPages: DraftPagesState;
+	pagesMap: EditorialPagesMap;
+}): {
+	blobUrlMap: Record<string, string>;
+	previewSnapshot: SiteSnapshot;
+	workMeta: Record<string, PreviewWorkMeta>;
+	exhibitionMeta: Record<string, PreviewExhibitionMeta>;
+} {
+	const urls: Record<string, string> = {};
+	const wMeta: Record<string, PreviewWorkMeta> = {};
+	const exMeta: Record<string, PreviewExhibitionMeta> = {};
+
+	const resolveEntityPhotos = (
+		key: string,
+		fallbackImages: ContentImage[],
+		titleLabel: string,
+		wide = false,
+	): ContentImage[] => {
+		const edited = photosByKey[key];
+		const sourceList: ContentImage[] = edited
+			? edited.map((p, idx) => {
+					if (p.existing && !p.variants) {
+						return { ...p.existing, alt: p.alt };
+					}
+					const tempFile = `works/local/${p.uid}`;
+					urls[tempFile] = p.previewUrl;
+					return {
+						file: tempFile,
+						source: 'r2',
+						r2Key: tempFile,
+						width: p.variants?.width ?? 1200,
+						height: p.variants?.height ?? 1600,
+						alt: {
+							ca: p.alt.ca || (idx === 0 ? titleLabel : `${titleLabel} — detall ${idx}`),
+							es: p.alt.es || (idx === 0 ? titleLabel : `${titleLabel} — detalle ${idx}`),
+							en: p.alt.en || (idx === 0 ? titleLabel : `${titleLabel} — detail ${idx}`),
+						},
+					};
+				})
+			: fallbackImages;
+
+		if (sourceList.length === 0) {
+			return [makePlaceholderDraftImage(titleLabel, wide)];
+		}
+		return sourceList;
+	};
+
+	const includeHiddenInCollection = editMode && showHidden;
+	const activeRouteProbe = resolveRoute(activePath, {
+		...defaultSnapshot,
+		works: allWorks,
+		exhibitions: allExhibitions,
+	});
+
+	const mappedWorks: WorkContent[] = [];
+	for (const w of allWorks) {
+		const status = w.status ?? 'published';
+		wMeta[w.id] = {
+			status,
+			showInGallery: w.showInGallery !== false,
+			shopAvailable: w.shop.available,
+			featuredSlot: w.featuredSlot,
+		};
+		const isActiveDetail =
+			(activeRouteProbe.kind === 'work' || activeRouteProbe.kind === 'shopWork') &&
+			activeRouteProbe.work.id === w.id;
+		if (!includeHiddenInCollection && !isActiveDetail && status !== 'published') {
+			continue;
+		}
+		const images = resolveEntityPhotos(
+			`work:${w.id}`,
+			w.images,
+			w.title[locale],
+			w.category === 'sculpture',
+		);
+		const revealInGallery =
+			includeHiddenInCollection && activeRouteProbe.kind === 'gallery' ? true : w.showInGallery !== false;
+		mappedWorks.push({
+			...w,
+			showInGallery: revealInGallery,
+			images,
+		});
+	}
+
+	const mappedExhibitions: ExhibitionContent[] = [];
+	for (const ex of allExhibitions) {
+		const status = ex.status ?? 'published';
+		exMeta[ex.slug] = { status };
+		const isActiveDetail =
+			activeRouteProbe.kind === 'exhibition' &&
+			activeRouteProbe.exhibition.slug === ex.slug;
+		if (!includeHiddenInCollection && !isActiveDetail && status !== 'published') {
+			continue;
+		}
+		const images = resolveEntityPhotos(`exhibition:${ex.slug}`, ex.images, ex.title[locale], true);
+		mappedExhibitions.push({
+			...ex,
+			images,
+		});
+	}
+
+	const previewSnapshot: SiteSnapshot = {
+		version: 999,
+		works: mappedWorks,
+		exhibitions: mappedExhibitions,
+		home: draftPages.home,
+		about: draftPages.about,
+		legal: draftPages.legal,
+		cookies: draftPages.cookies,
+		studio: pagesMap.studio?.content ?? defaultSnapshot.studio,
+	};
+
+	return { blobUrlMap: urls, previewSnapshot, workMeta: wMeta, exhibitionMeta: exMeta };
+}
+
+export function computeStudioSeoReport({
+	activeWork,
+	activeExhibition,
+	activePageKey,
+	activePhotos,
+	activeRoute,
+	works,
+	exhibitions,
+	redirects,
+	draftPages,
+	publicSiteOrigin,
+}: {
+	activeWork: WorkContent | null;
+	activeExhibition: ExhibitionContent | null;
+	activePageKey: EditablePageKey | null;
+	activePhotos: EditablePhoto[];
+	activeRoute: Route;
+	works: WorkContent[];
+	exhibitions: ExhibitionContent[];
+	redirects: SlugRedirectEntry[];
+	draftPages: DraftPagesState;
+	publicSiteOrigin: string;
+}): SeoAuditReport | null {
+	if (activeWork) {
+		return analyzeWorkSeo({
+			work: activeWork,
+			rawFields: { title: activeWork.title, description: activeWork.description, meta: activeWork.meta },
+			images: toAuditImages(activePhotos),
+			catalogWorks: works,
+			catalogExhibitions: exhibitions,
+			redirects,
+			routeMode: activeRoute.kind === 'shopWork' && activeWork.shop.available ? 'shop' : 'gallery',
+			origin: publicSiteOrigin,
+		});
+	}
+	if (activeExhibition) {
+		return analyzeExhibitionSeo({
+			exhibition: activeExhibition,
+			rawFields: { title: activeExhibition.title, description: activeExhibition.description, meta: activeExhibition.meta },
+			images: toAuditImages(activePhotos),
+			catalogWorks: works,
+			catalogExhibitions: exhibitions,
+			origin: publicSiteOrigin,
+		});
+	}
+	if (activePageKey) {
+		return analyzeEditorialPageSeo({
+			pageKey: activePageKey,
+			draftContent: draftPages[activePageKey],
+			origin: publicSiteOrigin,
+		});
+	}
+	return null;
+}

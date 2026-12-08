@@ -369,6 +369,12 @@ button, input, select, textarea {
   margin: 0;
 }
 
+.field-error {
+  font-size: 0.8rem;
+  color: var(--danger-ink);
+  margin: 0;
+}
+
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
