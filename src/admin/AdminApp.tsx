@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
+import { toggleAdminTheme, useAdminTheme } from './admin-theme';
 import { ExhibitionsPanel } from './ExhibitionsPanel';
 import { InquiriesPanel } from './InquiriesPanel';
 import { PagesPanel } from './PagesPanel';
@@ -20,16 +21,6 @@ import {
 type TabKey = 'works' | 'exhibitions' | 'pages' | 'inquiries';
 type WorkspaceMode = 'studio' | 'backoffice';
 
-const THEME_KEY = 'nautilus-admin-theme';
-
-function readInitialTheme(): 'light' | 'dark' {
-	try {
-		const saved = localStorage.getItem(THEME_KEY);
-		if (saved === 'light' || saved === 'dark') return saved;
-	} catch { /* ignore */ }
-	return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
 export function AdminApp() {
 	const [queryClient] = useState(createAdminQueryClient);
 	return (
@@ -42,7 +33,7 @@ export function AdminApp() {
 function AdminAppInner() {
 	const [tab, setTab] = useState<TabKey>('works');
 	const [workspace, setWorkspace] = useState<WorkspaceMode>('studio');
-	const [theme, setTheme] = useState<'light' | 'dark'>(readInitialTheme);
+	const theme = useAdminTheme();
 
 	const sessionQuery = useSessionQuery();
 	const session = sessionQuery.data ?? null;
@@ -50,13 +41,6 @@ function AdminAppInner() {
 	const failedEmailsQuery = useFailedInquiriesCountQuery(isAuthenticated);
 	const failedEmails = failedEmailsQuery.data ?? 0;
 	const logoutMutation = useLogoutMutation();
-
-	useEffect(() => {
-		document.documentElement.dataset.theme = theme;
-		try {
-			localStorage.setItem(THEME_KEY, theme);
-		} catch { /* ignore */ }
-	}, [theme]);
 
 	if (sessionQuery.isLoading) {
 		return (
@@ -110,7 +94,7 @@ function AdminAppInner() {
 			<DictionaryProvider>
 				<StudioEditor
 					theme={theme}
-					onToggleTheme={() => setTheme((curr) => (curr === 'dark' ? 'light' : 'dark'))}
+					onToggleTheme={toggleAdminTheme}
 					publicSiteOrigin={session.publicSiteOrigin}
 					failedEmails={failedEmails}
 					canLogout={session.method === 'session'}
@@ -171,7 +155,7 @@ function AdminAppInner() {
 						<button
 							type="button"
 							className="btn btn-quiet"
-							onClick={() => setTheme((curr) => (curr === 'dark' ? 'light' : 'dark'))}
+							onClick={toggleAdminTheme}
 						>
 							{theme === 'dark' ? 'Clar' : 'Fosc'}
 						</button>

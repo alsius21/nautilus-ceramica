@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import type { Locale } from '@/i18n';
 
 type TurnstileRenderOptions = {
@@ -65,6 +65,24 @@ function loadTurnstile(): Promise<TurnstileApi> {
 	return turnstileScriptPromise;
 }
 
+function subscribeDocumentTheme(onStoreChange: () => void): () => void {
+	if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
+		return () => {};
+	}
+	const observer = new MutationObserver(onStoreChange);
+	observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+	return () => observer.disconnect();
+}
+
+function getDocumentThemeSnapshot(): 'light' | 'dark' {
+	if (typeof document === 'undefined') return 'light';
+	return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
+function getDocumentThemeServerSnapshot(): 'light' | 'dark' {
+	return 'light';
+}
+
 export function useTurnstile({
 	siteKey,
 	locale,
@@ -74,12 +92,15 @@ export function useTurnstile({
 	locale: Locale;
 	shouldActivate: boolean;
 }) {
-	const [interacted, setInteracted] = useState(false);
-	const [token, setToken] = useState('');
-	const [theme, setTheme] = useState<'light' | 'dark'>(() =>
-		typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+	const [interacted, setInteracted] = useState(
+		() => typeof window !== 'undefined' && window.location.hostname !== '127.0.0.1',
 	);
-	const containerRef = useRef<HTMLDivElement>(null);
+	const [token, setToken] = useState('');
+	const theme = useSyncExternalStore(
+		subscribeDocumentTheme,
+		getDocumentThemeSnapshot,
+		getDocumentThemeServerSnapshot,
+	);
 	const widgetIdRef = useRef<string | null>(null);
 	const tokenWaitersRef = useRef<Array<(tok: string) => void>>([]);
 	const tokenRef = useRef(token);
@@ -92,68 +113,59 @@ export function useTurnstile({
 		for (const waiter of pending) waiter(resolvedToken);
 	}, []);
 
-	useEffect(() => {
-		if (window.location.hostname !== '127.0.0.1') {
-			setInteracted(true);
-		}
-		const readTheme = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-		readTheme();
-		const observer = new MutationObserver(readTheme);
-		observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-		return () => observer.disconnect();
-	}, []);
+	const containerRef = useCallback(
+		(container: HTMLDivElement | null) => {
+			if (!container || !shouldLoad) return;
+			let cancelled = false;
 
-	useEffect(() => {
-		if (!shouldLoad || !containerRef.current) return;
-		let cancelled = false;
-		const container = containerRef.current;
+			loadTurnstile()
+				.then((api) => {
+					if (cancelled || !container.isConnected) return;
+					if (widgetIdRef.current) {
+						api.remove(widgetIdRef.current);
+						widgetIdRef.current = null;
+					}
+					setToken('');
+					widgetIdRef.current = api.render(container, {
+						sitekey: siteKey,
+						theme,
+						size: 'flexible',
+						appearance: 'always',
+						language: locale === 'en' ? 'en' : 'es',
+						callback: (nextToken) => {
+							if (cancelled) return;
+							setToken(nextToken);
+							resolveWaiters(nextToken);
+						},
+						'expired-callback': () => {
+							if (!cancelled) setToken('');
+						},
+						'error-callback': () => {
+							if (!cancelled) {
+								setToken('');
+								resolveWaiters('');
+							}
+						},
+					});
+				})
+				.catch(() => {
+					if (!cancelled) {
+						setToken('');
+						resolveWaiters('');
+					}
+				});
 
-		loadTurnstile()
-			.then((api) => {
-				if (cancelled || !container.isConnected) return;
-				if (widgetIdRef.current) {
-					api.remove(widgetIdRef.current);
+			return () => {
+				cancelled = true;
+				resolveWaiters('');
+				if (widgetIdRef.current && window.turnstile) {
+					window.turnstile.remove(widgetIdRef.current);
 					widgetIdRef.current = null;
 				}
-				setToken('');
-				widgetIdRef.current = api.render(container, {
-					sitekey: siteKey,
-					theme,
-					size: 'flexible',
-					appearance: 'always',
-					language: locale === 'en' ? 'en' : 'es',
-					callback: (nextToken) => {
-						if (cancelled) return;
-						setToken(nextToken);
-						resolveWaiters(nextToken);
-					},
-					'expired-callback': () => {
-						if (!cancelled) setToken('');
-					},
-					'error-callback': () => {
-						if (!cancelled) {
-							setToken('');
-							resolveWaiters('');
-						}
-					},
-				});
-			})
-			.catch(() => {
-				if (!cancelled) {
-					setToken('');
-					resolveWaiters('');
-				}
-			});
-
-		return () => {
-			cancelled = true;
-			resolveWaiters('');
-			if (widgetIdRef.current && window.turnstile) {
-				window.turnstile.remove(widgetIdRef.current);
-				widgetIdRef.current = null;
-			}
-		};
-	}, [shouldLoad, siteKey, theme, locale, resolveWaiters]);
+			};
+		},
+		[shouldLoad, siteKey, theme, locale, resolveWaiters],
+	);
 
 	const reset = useCallback(() => {
 		setToken('');

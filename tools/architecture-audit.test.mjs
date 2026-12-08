@@ -77,3 +77,27 @@ test('src/admin contains zero raw fetch-on-mount list calls inside useEffect', a
 		);
 	}
 });
+
+test('src/ avoids useEffect/useLayoutEffect unless explicitly justified with an authoritative reference link', async () => {
+	const srcFiles = await collectFiles('src');
+	const violations = [];
+
+	for (const relPath of srcFiles) {
+		const content = await readFile(path.join(root, relPath), 'utf8');
+		const lines = content.split(/\r?\n/);
+		lines.forEach((line, idx) => {
+			if (/\b(useEffect|useLayoutEffect)\s*\(/.test(line)) {
+				const prev = idx > 0 ? lines[idx - 1] : '';
+				if (!/\/\/\s*useEffect-justified:\s*https:\/\//.test(prev)) {
+					violations.push(`${relPath}:${idx + 1}`);
+				}
+			}
+		});
+	}
+
+	assert.deepEqual(
+		violations,
+		[],
+		`Unjustified useEffect/useLayoutEffect found:\n${violations.join('\n')}`,
+	);
+});

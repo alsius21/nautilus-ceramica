@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import type { Preview } from '@storybook/react-vite';
 import { MemoryRouter } from 'react-router';
 import { ContentProvider } from '../src/lib/content';
@@ -25,11 +25,6 @@ const preview: Preview = {
 					}
 				} catch { /* ignore storage restrictions */ }
 			}
-
-			useEffect(() => {
-				document.documentElement.dataset.theme = theme;
-				document.documentElement.lang = locale;
-			}, [theme, locale]);
 
 			if (typeof document !== 'undefined') {
 				document.documentElement.dataset.theme = theme;

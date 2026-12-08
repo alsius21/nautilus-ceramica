@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { SiteSnapshot } from '@/lib/content';
 import type { PreviewExhibitionMeta, PreviewSyncPayload, PreviewWorkMeta } from '../../preview-entry';
 
@@ -34,25 +34,19 @@ export function useStudioPreviewBridge({
 }) {
 	const [iframeReady, setIframeReady] = useState(false);
 	const [stageWidth, setStageWidth] = useState(1280);
-	const iframeRef = useRef<HTMLIFrameElement>(null);
-	const stageRef = useRef<HTMLDivElement>(null);
 	const handlersRef = useRef(handlers);
 	handlersRef.current = handlers;
 
-	useEffect(() => {
-		const el = stageRef.current;
-		if (!el || typeof ResizeObserver === 'undefined') return;
-		const update = () => {
+	const stageRef = useCallback((el: HTMLDivElement | null) => {
+		if (!el) return;
+
+		const updateWidth = () => {
 			if (el.clientWidth > 0) setStageWidth(el.clientWidth);
 		};
-		update();
-		const obs = new ResizeObserver(update);
-		obs.observe(el);
-		return () => obs.disconnect();
-	}, []);
+		updateWidth();
+		const obs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateWidth) : null;
+		obs?.observe(el);
 
-	// Bind window message listener once; always dispatch against latest handlersRef.
-	useEffect(() => {
 		const onMessage = (event: MessageEvent<unknown>) => {
 			if (event.origin !== window.location.origin) return;
 			const msg = event.data as Record<string, unknown> | null;
@@ -97,52 +91,58 @@ export function useStudioPreviewBridge({
 		};
 
 		window.addEventListener('message', onMessage);
-		return () => window.removeEventListener('message', onMessage);
+		return () => {
+			obs?.disconnect();
+			window.removeEventListener('message', onMessage);
+		};
 	}, []);
 
-	useEffect(() => {
-		if (!iframeReady) return;
-		const win = iframeRef.current?.contentWindow;
-		if (!win) return;
+	const iframeRef = useCallback(
+		(node: HTMLIFrameElement | null) => {
+			if (!node || !iframeReady) return;
+			const win = node.contentWindow;
+			if (!win) return;
 
-		const timer = window.setTimeout(() => {
-			const payload: PreviewSyncPayload = {
-				type: 'NAUTILUS_PREVIEW_SYNC',
-				mode: 'studio',
-				snapshot: syncInput.snapshot,
-				pathname: syncInput.pathname,
-				theme: syncInput.theme,
-				interactive: syncInput.editMode,
-				editMode: syncInput.editMode,
-				reorderMode: syncInput.reorderMode,
-				showHidden: syncInput.showHidden,
-				selectedEntityId: syncInput.selectedEntityId,
-				workMeta: syncInput.workMeta,
-				exhibitionMeta: syncInput.exhibitionMeta,
-				blobUrlMap: syncInput.blobUrlMap,
-				publicSiteOrigin: syncInput.publicSiteOrigin,
-				isNewEntity: syncInput.isNewEntity,
-				hasZeroRealPhotos: syncInput.hasZeroRealPhotos,
-			};
-			win.postMessage(payload, window.location.origin);
-		}, 24);
-		return () => window.clearTimeout(timer);
-	}, [
-		iframeReady,
-		syncInput.snapshot,
-		syncInput.pathname,
-		syncInput.theme,
-		syncInput.editMode,
-		syncInput.reorderMode,
-		syncInput.showHidden,
-		syncInput.selectedEntityId,
-		syncInput.workMeta,
-		syncInput.exhibitionMeta,
-		syncInput.blobUrlMap,
-		syncInput.publicSiteOrigin,
-		syncInput.isNewEntity,
-		syncInput.hasZeroRealPhotos,
-	]);
+			const timer = window.setTimeout(() => {
+				const payload: PreviewSyncPayload = {
+					type: 'NAUTILUS_PREVIEW_SYNC',
+					mode: 'studio',
+					snapshot: syncInput.snapshot,
+					pathname: syncInput.pathname,
+					theme: syncInput.theme,
+					interactive: syncInput.editMode,
+					editMode: syncInput.editMode,
+					reorderMode: syncInput.reorderMode,
+					showHidden: syncInput.showHidden,
+					selectedEntityId: syncInput.selectedEntityId,
+					workMeta: syncInput.workMeta,
+					exhibitionMeta: syncInput.exhibitionMeta,
+					blobUrlMap: syncInput.blobUrlMap,
+					publicSiteOrigin: syncInput.publicSiteOrigin,
+					isNewEntity: syncInput.isNewEntity,
+					hasZeroRealPhotos: syncInput.hasZeroRealPhotos,
+				};
+				win.postMessage(payload, window.location.origin);
+			}, 24);
+			return () => window.clearTimeout(timer);
+		},
+		[
+			iframeReady,
+			syncInput.snapshot,
+			syncInput.pathname,
+			syncInput.theme,
+			syncInput.editMode,
+			syncInput.reorderMode,
+			syncInput.showHidden,
+			syncInput.selectedEntityId,
+			syncInput.workMeta,
+			syncInput.exhibitionMeta,
+			syncInput.blobUrlMap,
+			syncInput.publicSiteOrigin,
+			syncInput.isNewEntity,
+			syncInput.hasZeroRealPhotos,
+		],
+	);
 
 	return {
 		iframeRef,

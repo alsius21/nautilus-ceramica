@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useCallback, useId, useRef } from 'react';
 import { Link } from 'react-router';
 import { t, type Locale } from '@/i18n';
 import { useContent, type Work } from '@/lib/content';
@@ -19,11 +19,15 @@ export function CartUI({ locale, items, setItems, defaultOpen = false }: {
 	const id = useId();
 	const titleId = useId();
 
-	useEffect(() => {
-		if (defaultOpen && dialog.current && !dialog.current.open) {
-			dialog.current.showModal();
-		}
-	}, [defaultOpen]);
+	const dialogCallbackRef = useCallback(
+		(node: HTMLDialogElement | null) => {
+			dialog.current = node;
+			if (node && defaultOpen && !node.open) {
+				node.showModal();
+			}
+		},
+		[defaultOpen],
+	);
 
 	const entries = items.map((itemId) => works.find((work) => work.id === itemId)).filter((work): work is Work => Boolean(work));
 	const total = entries.reduce((sum, work) => sum + (work.shop.price ?? 0), 0);
@@ -36,7 +40,7 @@ export function CartUI({ locale, items, setItems, defaultOpen = false }: {
 				{t(locale, 'shop.cart.fab_label')} ({entries.length})
 			</button>
 			<dialog
-				ref={dialog}
+				ref={dialogCallbackRef}
 				id={id}
 				className="studio-cart"
 				aria-labelledby={titleId}

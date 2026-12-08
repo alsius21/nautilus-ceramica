@@ -22,12 +22,15 @@ This is an artistic portfolio and studio website for Nautilus Ceramica. Taste, r
 
 ## React & Effect Discipline
 
-- Do **not** use `useEffect` unless it is the only standard, well-established option for synchronizing with an external imperative system (imperative DOM APIs like `<dialog>.showModal()`, `focus()`, `window.scrollTo()`, `ResizeObserver`, `iframe` `postMessage`, or third-party widget scripts).
-- Never use `useEffect` for:
-  - Data fetching or mutations (use `@tanstack/react-query` in admin).
-  - Derived state or prop/route mirroring (compute during render or reset via `key`).
-  - Browser media queries or `localStorage` subscriptions (use `useSyncExternalStore`).
-  - User-triggered side effects (run them directly inside event handlers or React 19 `useActionState`).
+- **Zero `useEffect` by default**: do **not** use `useEffect` anywhere in `src/`.
+- Use the standard React 19 / React Router / Web API alternatives instead:
+  - **DOM lifecycles & imperative APIs** (`<dialog>.showModal()`, `ResizeObserver`, `focus()`, `window.scrollTo()`, third-party DOM widgets, DOM-bound timers, DOM overlays): use React 19 `ref` callbacks with cleanup functions.
+  - **External / browser subscriptions** (`matchMedia`, `MutationObserver`, `localStorage`, `window.postMessage`, router history): use `useSyncExternalStore`.
+  - **Admin server state & async queries/mutations**: use `@tanstack/react-query`.
+  - **Declarative route redirects**: use React Router `<Navigate replace />`.
+  - **Derived state or prop/route resets**: compute during render or reset via `key`.
+  - **User-triggered actions**: run directly inside event handlers or React 19 `useActionState`.
+- If a `useEffect` were ever genuinely unavoidable, it **must** include an inline comment with a link to the authoritative reference (React / library documentation) recommending `useEffect` for that exact case and explaining why no alternative applies.
 
 ## Documentation
 

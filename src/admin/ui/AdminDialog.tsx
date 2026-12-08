@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback } from 'react';
 
 export function AdminDialog({
 	open,
@@ -13,31 +13,22 @@ export function AdminDialog({
 	variant: 'modal' | 'drawer' | 'popover';
 	children: React.ReactNode;
 }) {
-	const dialogRef = useRef<HTMLDialogElement>(null);
-	const previousFocusRef = useRef<HTMLElement | null>(null);
-
-	useEffect(() => {
-		const dialog = dialogRef.current;
+	const dialogRef = useCallback((dialog: HTMLDialogElement | null) => {
 		if (!dialog) return;
-
-		if (open) {
-			if (!dialog.open) {
-				previousFocusRef.current =
-					document.activeElement instanceof HTMLElement ? document.activeElement : null;
-				dialog.showModal();
-			}
-			return;
+		const previousFocus =
+			document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		if (!dialog.open) {
+			dialog.showModal();
 		}
-
-		if (dialog.open) {
-			dialog.close();
-			const prev = previousFocusRef.current;
-			previousFocusRef.current = null;
-			if (prev?.isConnected && !document.querySelector('dialog[open]')) {
-				prev.focus();
+		return () => {
+			if (dialog.open) dialog.close();
+			if (previousFocus?.isConnected && !document.querySelector('dialog[open]')) {
+				previousFocus.focus();
 			}
-		}
-	}, [open]);
+		};
+	}, []);
+
+	if (!open) return null;
 
 	return (
 		<dialog
@@ -54,7 +45,7 @@ export function AdminDialog({
 				}
 			}}
 		>
-			{open ? children : null}
+			{children}
 		</dialog>
 	);
 }

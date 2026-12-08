@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { BRAND_NAME } from '@/consts';
 import { t, type Locale } from '@/i18n';
 import { useContent } from '@/lib/content';
@@ -10,7 +10,10 @@ export function ShareButton({ title, text, locale }: { title: string; text: stri
 	const [label, setLabel] = useState(defaultLabel);
 	const [busy, setBusy] = useState(false);
 	const timer = useRef<number | undefined>(undefined);
-	useEffect(() => () => window.clearTimeout(timer.current), []);
+	const buttonRef = useCallback((node: HTMLButtonElement | null) => {
+		if (!node) return;
+		return () => window.clearTimeout(timer.current);
+	}, []);
 	const onClick = async () => {
 		setBusy(true);
 		try {
@@ -33,6 +36,7 @@ export function ShareButton({ title, text, locale }: { title: string; text: stri
 	};
 	return (
 		<button
+			ref={buttonRef}
 			className="share-button"
 			type="button"
 			aria-label={label}

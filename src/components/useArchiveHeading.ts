@@ -1,16 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 
 export function useArchiveHeading() {
-	const heading = useRef<HTMLHeadingElement>(null);
 	const { pathname } = useLocation();
 	const navigation = useNavigationType();
+	const lastHandledPath = useRef<string | null>(null);
 
-	useEffect(() => {
-		if (navigation !== 'PUSH') return;
-		heading.current?.focus({ preventScroll: true });
-		window.scrollTo(0, 0);
-	}, [navigation, pathname]);
-
-	return heading;
+	return useCallback(
+		(node: HTMLHeadingElement | null) => {
+			if (!node || navigation !== 'PUSH' || lastHandledPath.current === pathname) return;
+			lastHandledPath.current = pathname;
+			node.focus({ preventScroll: true });
+			window.scrollTo(0, 0);
+		},
+		[navigation, pathname],
+	);
 }

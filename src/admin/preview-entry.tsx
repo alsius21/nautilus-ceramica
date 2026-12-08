@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router';
+import { MemoryRouter, Navigate, useLocation } from 'react-router';
 import App from '@/App';
 import {
 	ContentProvider,
@@ -91,12 +91,9 @@ function readEditableText(el: HTMLElement, multiline: boolean): string {
 
 function RouterSync({ pathname }: { pathname: string }) {
 	const location = useLocation();
-	const navigate = useNavigate();
-	useEffect(() => {
-		if (location.pathname !== pathname) {
-			navigate(pathname, { replace: true });
-		}
-	}, [pathname, location.pathname, navigate]);
+	if (location.pathname !== pathname) {
+		return <Navigate to={pathname} replace />;
+	}
 	return null;
 }
 
@@ -723,133 +720,149 @@ function applyStudioOverlays(
 	}
 }
 
-function PreviewShell() {
-	const [sync, setSync] = useState<SyncState | null>(null);
-	const editingFieldRef = useRef<string | null>(null);
-	const pendingSyncRef = useRef<SyncState | null>(null);
+const previewSyncStore = (() => {
+	let currentSync: SyncState | null = null;
+	let pendingSync: SyncState | null = null;
+	let editingField: string | null = null;
+	const listeners = new Set<() => void>();
 
-	useEffect(() => {
-		const onMessage = (event: MessageEvent<unknown>) => {
-			if (event.origin !== window.location.origin) return;
-			const data = event.data as PreviewSyncPayload | null;
-			if (!data || data.type !== 'NAUTILUS_PREVIEW_SYNC') return;
-			const next: SyncState = {
-				snapshot: data.snapshot ?? defaultSnapshot,
-				pathname: data.pathname || '/',
-				theme: data.theme === 'dark' ? 'dark' : 'light',
-				interactive: Boolean(data.interactive),
-				activeField: data.activeField ?? null,
-				blobUrlMap: data.blobUrlMap ?? {},
-				publicSiteOrigin: data.publicSiteOrigin ?? 'https://nautilusceramica.com',
-				mode: data.mode ?? 'preview',
-				editMode: Boolean(data.editMode),
-				reorderMode: Boolean(data.reorderMode),
-				showHidden: Boolean(data.showHidden),
-				selectedEntityId: data.selectedEntityId ?? null,
-				workMeta: data.workMeta,
-				exhibitionMeta: data.exhibitionMeta,
-				isNewEntity: Boolean(data.isNewEntity),
-				hasZeroRealPhotos: Boolean(data.hasZeroRealPhotos),
-			};
+	const notify = () => {
+		for (const listener of listeners) listener();
+	};
 
-			setSync((curr) => {
-				if (
-					editingFieldRef.current !== null &&
-					curr &&
-					curr.pathname === next.pathname &&
-					curr.theme === next.theme &&
-					curr.mode === next.mode &&
-					curr.editMode === next.editMode &&
-					curr.reorderMode === next.reorderMode &&
-					curr.isNewEntity === next.isNewEntity
-				) {
-					pendingSyncRef.current = next;
-					return curr;
-				}
-				pendingSyncRef.current = null;
-				return next;
-			});
+	const onMessage = (event: MessageEvent<unknown>) => {
+		if (event.origin !== window.location.origin) return;
+		const data = event.data as PreviewSyncPayload | null;
+		if (!data || data.type !== 'NAUTILUS_PREVIEW_SYNC') return;
+		const next: SyncState = {
+			snapshot: data.snapshot ?? defaultSnapshot,
+			pathname: data.pathname || '/',
+			theme: data.theme === 'dark' ? 'dark' : 'light',
+			interactive: Boolean(data.interactive),
+			activeField: data.activeField ?? null,
+			blobUrlMap: data.blobUrlMap ?? {},
+			publicSiteOrigin: data.publicSiteOrigin ?? 'https://nautilusceramica.com',
+			mode: data.mode ?? 'preview',
+			editMode: Boolean(data.editMode),
+			reorderMode: Boolean(data.reorderMode),
+			showHidden: Boolean(data.showHidden),
+			selectedEntityId: data.selectedEntityId ?? null,
+			workMeta: data.workMeta,
+			exhibitionMeta: data.exhibitionMeta,
+			isNewEntity: Boolean(data.isNewEntity),
+			hasZeroRealPhotos: Boolean(data.hasZeroRealPhotos),
 		};
-		window.addEventListener('message', onMessage);
-		postParent({ type: 'NAUTILUS_PREVIEW_READY' });
-		return () => window.removeEventListener('message', onMessage);
-	}, []);
 
-	useEffect(() => {
-		if (!sync) return;
-		document.documentElement.dataset.theme = sync.theme;
-	}, [sync]);
+		document.documentElement.dataset.theme = next.theme;
 
-	const flushPendingSync = useCallback(() => {
-		editingFieldRef.current = null;
-		const pending = pendingSyncRef.current;
-		pendingSyncRef.current = null;
-		if (pending) setSync(pending);
-	}, []);
+		if (
+			editingField !== null &&
+			currentSync &&
+			currentSync.pathname === next.pathname &&
+			currentSync.theme === next.theme &&
+			currentSync.mode === next.mode &&
+			currentSync.editMode === next.editMode &&
+			currentSync.reorderMode === next.reorderMode &&
+			currentSync.isNewEntity === next.isNewEntity
+		) {
+			pendingSync = next;
+			return;
+		}
+		pendingSync = null;
+		currentSync = next;
+		notify();
+	};
+
+	return {
+		subscribe(listener: () => void) {
+			if (listeners.size === 0) {
+				window.addEventListener('message', onMessage);
+				postParent({ type: 'NAUTILUS_PREVIEW_READY' });
+			}
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+				if (listeners.size === 0) {
+					window.removeEventListener('message', onMessage);
+				}
+			};
+		},
+		getSnapshot() {
+			return currentSync;
+		},
+		setEditingField(field: string | null) {
+			editingField = field;
+		},
+		flushPending() {
+			editingField = null;
+			if (!pendingSync) return;
+			currentSync = pendingSync;
+			pendingSync = null;
+			notify();
+		},
+	};
+})();
+
+function PreviewShell() {
+	const sync = useSyncExternalStore(
+		previewSyncStore.subscribe,
+		previewSyncStore.getSnapshot,
+		() => null,
+	);
 
 	if (!sync) {
 		return <main className="studio-page" aria-busy="true" />;
 	}
 
+	return <PreviewDocument sync={sync} />;
+}
+
+function PreviewCanvas({
+	sync,
+	domGeneration,
+	savedScrollRef,
+}: {
+	sync: SyncState;
+	domGeneration: number;
+	savedScrollRef: React.MutableRefObject<{ x: number; y: number } | null>;
+}) {
+	const location = useLocation();
+	const canvasRef = useCallback(
+		(rootEl: HTMLDivElement | null) => {
+			if (!rootEl) return;
+			if (savedScrollRef.current) {
+				window.scrollTo(savedScrollRef.current.x, savedScrollRef.current.y);
+				savedScrollRef.current = null;
+			}
+			if (location.pathname !== sync.pathname) return;
+			const controller = new AbortController();
+			const id = window.requestAnimationFrame(() => {
+				clearOverlays(rootEl);
+				if (sync.mode === 'studio') {
+					applyStudioOverlays(rootEl, sync, controller.signal);
+				} else if (sync.interactive) {
+					const route = resolveRoute(sync.pathname, sync.snapshot);
+					applyBackofficeRegions(rootEl, route, sync.activeField);
+				}
+			});
+			return () => {
+				window.cancelAnimationFrame(id);
+				controller.abort();
+			};
+		},
+		[sync, domGeneration, location.pathname, savedScrollRef],
+	);
+
 	return (
-		<PreviewDocument
-			sync={sync}
-			editingFieldRef={editingFieldRef}
-			onFlushPending={flushPendingSync}
-		/>
+		<div ref={canvasRef}>
+			<App />
+		</div>
 	);
 }
 
-function OverlayController({
-	rootRef,
-	sync,
-	domGeneration,
-}: {
-	rootRef: React.RefObject<HTMLDivElement | null>;
-	sync: SyncState;
-	domGeneration: number;
-}) {
-	const location = useLocation();
-	useEffect(() => {
-		const rootEl = rootRef.current;
-		if (!rootEl || location.pathname !== sync.pathname) return;
-		const controller = new AbortController();
-		const id = window.requestAnimationFrame(() => {
-			clearOverlays(rootEl);
-			if (sync.mode === 'studio') {
-				applyStudioOverlays(rootEl, sync, controller.signal);
-			} else if (sync.interactive) {
-				const route = resolveRoute(sync.pathname, sync.snapshot);
-				applyBackofficeRegions(rootEl, route, sync.activeField);
-			}
-		});
-		return () => {
-			window.cancelAnimationFrame(id);
-			controller.abort();
-		};
-	}, [rootRef, sync, domGeneration, location.pathname]);
-	return null;
-}
-
-function PreviewDocument({
-	sync,
-	editingFieldRef,
-	onFlushPending,
-}: {
-	sync: SyncState;
-	editingFieldRef: React.MutableRefObject<string | null>;
-	onFlushPending: () => void;
-}) {
-	const rootRef = useRef<HTMLDivElement>(null);
+function PreviewDocument({ sync }: { sync: SyncState }) {
 	const [domGeneration, setDomGeneration] = useState(0);
 	const savedScrollRef = useRef<{ x: number; y: number } | null>(null);
-
-	useLayoutEffect(() => {
-		if (savedScrollRef.current) {
-			window.scrollTo(savedScrollRef.current.x, savedScrollRef.current.y);
-			savedScrollRef.current = null;
-		}
-	}, [domGeneration]);
 
 	const resolveImageUrl = useCallback(
 		(image: ContentImage, target: ImageUrlTarget): string | undefined => {
@@ -914,7 +927,7 @@ function PreviewDocument({
 		if (sync.mode !== 'studio') return;
 		const el = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-cms-editable="text"]');
 		if (!el?.dataset.cmsField) return;
-		editingFieldRef.current = el.dataset.cmsField;
+		previewSyncStore.setEditingField(el.dataset.cmsField);
 	};
 
 	const handleInput = (event: React.FormEvent<HTMLDivElement>) => {
@@ -941,7 +954,7 @@ function PreviewDocument({
 			el.childNodes.length !== 1 ||
 			el.firstChild?.nodeType !== Node.TEXT_NODE;
 
-		onFlushPending();
+		previewSyncStore.flushPending();
 		if (needsCleanRemount) {
 			savedScrollRef.current = { x: window.scrollX, y: window.scrollY };
 			setDomGeneration((g) => g + 1);
@@ -1002,7 +1015,6 @@ function PreviewDocument({
 
 	return (
 		<div
-			ref={rootRef}
 			onClickCapture={handleCaptureClick}
 			onFocusCapture={handleFocusIn}
 			onInputCapture={handleInput}
@@ -1014,8 +1026,7 @@ function PreviewDocument({
 				<ContentProvider snapshot={sync.snapshot} resolveImageUrl={resolveImageUrl}>
 					<MemoryRouter initialEntries={initialEntries}>
 						<RouterSync pathname={sync.pathname} />
-						<OverlayController rootRef={rootRef} sync={sync} domGeneration={domGeneration} />
-						<App />
+						<PreviewCanvas sync={sync} domGeneration={domGeneration} savedScrollRef={savedScrollRef} />
 					</MemoryRouter>
 				</ContentProvider>
 			</div>

@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { ContentImage, LocalizedText } from '@/lib/content';
 import { previewImageSrc, uploadMedia } from './api';
 import { processImageVariants, type ProcessedMediaVariants } from './media-processor';
 import { SpellcheckField } from './SpellcheckField';
+import { AdminDialog } from './ui/AdminDialog';
 
 export type EditablePhoto = {
 	uid: string;
@@ -128,15 +129,6 @@ export function ImageManager({
 	const [cropBusy, setCropBusy] = useState(false);
 	const [cropError, setCropError] = useState('');
 	const dragRef = useRef<CropDrag | null>(null);
-
-	useEffect(() => {
-		if (!crop) return;
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') setCrop(null);
-		};
-		document.addEventListener('keydown', onKeyDown);
-		return () => document.removeEventListener('keydown', onKeyDown);
-	}, [crop]);
 
 	const addFiles = (files: FileList | null) => {
 		if (!files) return;
@@ -298,11 +290,16 @@ export function ImageManager({
 				))}
 			</ul>
 
-			{crop && (
-				<div className="crop-layer" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) setCrop(null); }}>
-					<div className="crop-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-crop-title">
+			<AdminDialog
+				open={Boolean(crop)}
+				onClose={() => setCrop(null)}
+				ariaLabel="Retallar imatge"
+				variant="modal"
+			>
+				{crop && (
+					<div className="crop-dialog">
 						<div className="admin-toolbar" style={{ marginBottom: 0 }}>
-							<h3 id="admin-crop-title" style={{ margin: 0, fontFamily: 'var(--display)', fontSize: '1.5rem', fontWeight: 400 }}>Retallar imatge</h3>
+							<h3 style={{ margin: 0, fontFamily: 'var(--display)', fontSize: '1.5rem', fontWeight: 400 }}>Retallar imatge</h3>
 							<div className="admin-pills">
 								{[
 									[0, 'Lliure'],
@@ -387,8 +384,8 @@ export function ImageManager({
 							</button>
 						</div>
 					</div>
-				</div>
-			)}
+				)}
+			</AdminDialog>
 		</div>
 	);
 }

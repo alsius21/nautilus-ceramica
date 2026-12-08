@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Link, useNavigate } from 'react-router';
+import React from 'react';
+import { Link } from 'react-router';
 import { SHOP_DISABLED_BY_ENV } from '@/consts';
 import { t, type Locale } from '@/i18n';
 import { useContent, type Work } from '@/lib/content';
@@ -13,13 +13,8 @@ export function ShopContact({ locale }: { locale: Locale }) {
 	const { works, studio } = useContent();
 	const shopEnabled = !SHOP_DISABLED_BY_ENV && studio.shopEnabled;
 	const shopHref = localeUrl(locale, `/${t(locale, 'shop.path')}`);
-	const navigate = useNavigate();
 	const cart = useCart();
 	const selected = cart.items.map((id) => works.find((work) => work.id === id)).filter((work): work is Work => Boolean(work));
-
-	useEffect(() => {
-		if (!shopEnabled) navigate(shopHref, { replace: true });
-	}, [shopEnabled, shopHref, navigate]);
 
 	return (
 		<main className="studio-page studio-request">

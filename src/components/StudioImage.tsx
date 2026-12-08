@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { t, type Locale } from '@/i18n';
 import { imageSrcSet, imageUrl, useImageUrlResolver, type ContentImage, type Work } from '@/lib/content';
 import { BASE } from '../routes';
@@ -31,17 +31,19 @@ export function StudioImage({ image, alt, sizes, priority = false, locale, class
 	dataExtreme?: ImageExtreme;
 }) {
 	const [pending, setPending] = useState(false);
-	const imageRef = useRef<HTMLImageElement>(null);
 	const resolver = useImageUrlResolver();
 	const src = imageUrl(image, BASE, resolver);
 	const srcSet = imageSrcSet(image, BASE, resolver);
 	const resolvedAlt = alt ?? image.alt?.[locale] ?? '';
 
-	useEffect(() => {
-		if (!priority || imageRef.current?.complete) return;
-		const timer = window.setTimeout(() => setPending(!imageRef.current?.complete), 400);
-		return () => window.clearTimeout(timer);
-	}, [src, priority]);
+	const imageRef = useCallback(
+		(node: HTMLImageElement | null) => {
+			if (!node || !priority || node.complete) return;
+			const timer = window.setTimeout(() => setPending(!node.complete), 400);
+			return () => window.clearTimeout(timer);
+		},
+		[src, priority],
+	);
 
 	return (
 		<div className={className ? `studio-image ${className}` : 'studio-image'} data-aspect={dataAspect} data-extreme={dataExtreme}>
