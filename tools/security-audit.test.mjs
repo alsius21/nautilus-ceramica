@@ -45,6 +45,10 @@ test('public dist bundle and SEO files leak zero admin/editor code or paths', as
 		'createAdminQueryClient',
 		'workFormSchema',
 		'exhibitionFormSchema',
+		'lucide-react',
+		'tailwind-merge',
+		'class-variance-authority',
+		'@tailwindcss',
 		'/api/admin/',
 		'/__content/',
 	];

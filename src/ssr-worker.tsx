@@ -8,7 +8,7 @@ import {
 	type SiteSnapshot,
 } from '@/lib/content';
 import { locales, t, type Locale } from '@/i18n';
-import App from './App';
+import App from './app';
 import { resolveRoute } from './routes';
 import { alternateUrl, buildStructuredData, metaFor, pageUrl, renderHead } from './seo';
 import { siteUrl } from './site';

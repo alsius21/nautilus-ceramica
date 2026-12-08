@@ -13,7 +13,7 @@ import {
 } from '@/lib/content';
 import { localeUrl, resolveRoute, type Route } from '@/routes';
 import type { AdminPageKey, EditorialPagesMap, SlugRedirectEntry } from '../../api';
-import type { EditablePhoto } from '../../ImageManager';
+import type { EditablePhoto } from '../../image-manager';
 import { slugifyClient } from '../../media-processor';
 import type { PreviewExhibitionMeta, PreviewWorkMeta } from '../../preview-entry';
 import { analyzeEditorialPageSeo, analyzeExhibitionSeo, analyzeWorkSeo, toAuditImages } from '../../seo-analyzer';

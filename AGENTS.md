@@ -32,6 +32,10 @@ This is an artistic portfolio and studio website for Nautilus Ceramica. Taste, r
   - **User-triggered actions**: run directly inside event handlers or React 19 `useActionState`.
 - If a `useEffect` were ever genuinely unavoidable, it **must** include an inline comment with a link to the authoritative reference (React / library documentation) recommending `useEffect` for that exact case and explaining why no alternative applies.
 
+## File & Folder Naming
+
+- All directories and source/script/test files across `src/`, `tools/`, `tests/`, and `workers/` must use lowercase `kebab-case` (`foo-bar.tsx`, `use-foo.ts`, `my-feature/`). Exported React components and hook symbols remain `PascalCase` / `camelCase`.
+
 ## Documentation
 
 Consult the React, Vite+ and React Router documentation before changing routing,
