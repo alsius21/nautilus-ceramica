@@ -156,7 +156,7 @@ export function ExhibitionForm({
 
 	return (
 		<div className="space-y-6">
-			<div className="sticky top-0 z-20 -mx-4 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 bg-background/95 backdrop-blur border-b border-border flex flex-wrap items-center justify-between gap-3">
+			<div className="sticky top-0 z-20 -mt-6 -mx-4 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 bg-background/95 backdrop-blur border-b border-border flex flex-wrap items-center justify-between gap-3">
 				<div className="flex flex-wrap items-center gap-3 min-w-0">
 					<Button variant="ghost" size="sm" onClick={onBack}>
 						<ArrowLeft className="size-4" aria-hidden="true" />

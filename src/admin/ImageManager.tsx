@@ -236,7 +236,7 @@ export function ImageManager({
 							alt=""
 							className="size-20 sm:size-[5.5rem] rounded-lg border border-border object-cover bg-muted"
 						/>
-						<div className="min-w-0 space-y-3">
+						<div className="min-w-0 space-y-3 @container">
 							<div className="flex flex-wrap items-center gap-1.5">
 								{index === 0 && <Badge variant="published">Portada</Badge>}
 								{photo.cropped && <Badge variant="accent">Retallada</Badge>}
@@ -262,7 +262,7 @@ export function ImageManager({
 									</>
 								)}
 							</div>
-							<div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+							<div className="grid grid-cols-1 @xl:grid-cols-3 gap-3">
 								<SpellcheckField
 									label="Alt (CA)"
 									locale="ca"

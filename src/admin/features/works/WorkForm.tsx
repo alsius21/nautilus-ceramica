@@ -189,7 +189,7 @@ export function WorkForm({
 
 	return (
 		<div className="space-y-6">
-			<div className="sticky top-0 z-20 -mx-4 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 bg-background/95 backdrop-blur border-b border-border flex flex-wrap items-center justify-between gap-3">
+			<div className="sticky top-0 z-20 -mt-6 -mx-4 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 bg-background/95 backdrop-blur border-b border-border flex flex-wrap items-center justify-between gap-3">
 				<div className="flex flex-wrap items-center gap-3 min-w-0">
 					<Button variant="ghost" size="sm" onClick={onBack}>
 						<ArrowLeft className="size-4" aria-hidden="true" />
@@ -225,11 +225,11 @@ export function WorkForm({
 						<div className="space-y-6">
 							<Card>
 								<CardHeader><CardTitle>Textos principals (Català)</CardTitle></CardHeader>
-								<CardContent className="space-y-4">
+								<CardContent className="space-y-4 @container">
 									<ControlledSpellcheckField control={control} name="titleCa" label="Títol (CA)" locale="ca" fieldKey="title.ca" onBlurExtra={autoFillSlug} required />
 									<ControlledSpellcheckField control={control} name="descCa" label="Descripció (CA)" locale="ca" multiline rows={4} fieldKey="description.ca" required />
 									<ControlledSpellcheckField control={control} name="metaCa" label="Meta descripció SEO (CA)" locale="ca" fieldKey="meta.ca" placeholder="Opcional · Si es deixa buit, es resumeix de la descripció" />
-									<div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+									<div className="grid grid-cols-1 @lg:grid-cols-3 gap-3.5">
 										<label className="space-y-1.5">
 											<Label>Slug URL (CA)</Label>
 											<Input spellCheck={false} data-field-key="slug.ca" placeholder="gerro-nou" {...register('slugCa')} />

@@ -32,7 +32,7 @@ import {
 } from './queries/cms';
 import { Alert } from './ui/alert';
 import { Badge } from './ui/badge';
-import { Button } from './ui/button';
+import { Button, buttonVariants } from './ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -229,7 +229,7 @@ function AdminAppInner() {
 							href={session.publicSiteOrigin}
 							target="_blank"
 							rel="noopener noreferrer"
-							className="inline-flex h-8 items-center justify-start gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-foreground transition-colors"
+							className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'justify-start text-muted-foreground hover:text-foreground')}
 						>
 							<ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
 							<span>Web públic</span>

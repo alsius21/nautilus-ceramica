@@ -38,7 +38,7 @@ export function DictionaryManager() {
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
-				<div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_5.5rem_auto] gap-2">
+				<div className="space-y-2">
 					<Input
 						type="text"
 						spellCheck={false}
@@ -52,20 +52,23 @@ export function DictionaryManager() {
 							}
 						}}
 					/>
-					<NativeSelect
-						aria-label="Idioma del terme"
-						value={newLocale}
-						onChange={(e) => setNewLocale(e.target.value as 'all' | Locale)}
-					>
-						<option value="all">Tots</option>
-						<option value="ca">CA</option>
-						<option value="es">ES</option>
-						<option value="en">EN</option>
-					</NativeSelect>
-					<Button variant="outline" disabled={busy || !newTerm.trim()} onClick={() => void submit()}>
-						<Plus className="size-3.5" aria-hidden="true" />
-						Afegir terme
-					</Button>
+					<div className="flex items-center gap-2">
+						<NativeSelect
+							containerClassName="w-24 shrink-0"
+							aria-label="Idioma del terme"
+							value={newLocale}
+							onChange={(e) => setNewLocale(e.target.value as 'all' | Locale)}
+						>
+							<option value="all">Tots</option>
+							<option value="ca">CA</option>
+							<option value="es">ES</option>
+							<option value="en">EN</option>
+						</NativeSelect>
+						<Button variant="outline" className="flex-1" disabled={busy || !newTerm.trim()} onClick={() => void submit()}>
+							<Plus className="size-3.5" aria-hidden="true" />
+							Afegir terme
+						</Button>
+					</div>
 				</div>
 
 				<ul className="flex flex-wrap gap-1.5 m-0 p-0 list-none">
