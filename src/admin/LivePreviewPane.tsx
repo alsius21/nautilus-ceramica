@@ -1,8 +1,11 @@
 import React, { useCallback, useRef, useState } from 'react';
+import { Monitor, Moon, MousePointerClick, Smartphone, Sun, Tablet } from 'lucide-react';
 import type { SiteSnapshot } from '@/lib/content';
 import type { Locale } from '@/i18n';
 import { getPublicSiteOrigin } from './api';
 import type { PreviewSyncPayload } from './preview-entry';
+import { Card } from './ui/card';
+import { SegmentedControl, SegmentedOption } from './ui/segmented-control';
 
 export type PreviewRouteOption = {
 	label: string;
@@ -16,6 +19,12 @@ const VIEWPORT_DIMS: Record<PreviewViewport, { label: string; width: number; hei
 	tablet: { label: 'Tauleta 768', width: 768, height: 840 },
 	desktop: { label: 'Escriptori 1440', width: 1440, height: 840 },
 };
+
+function ViewportIcon({ vp }: { vp: PreviewViewport }) {
+	if (vp === 'mobile') return <Smartphone aria-hidden="true" />;
+	if (vp === 'tablet') return <Tablet aria-hidden="true" />;
+	return <Monitor aria-hidden="true" />;
+}
 
 export function LivePreviewPane({
 	snapshot,
@@ -106,75 +115,53 @@ export function LivePreviewPane({
 	const scaledH = Math.round(dims.height * scale);
 
 	return (
-		<section className="admin-card stack-sm preview-pane" aria-label="Previsualització real de la pàgina">
-			<div className="preview-toolbar">
-				<div className="admin-pills" role="group" aria-label="Mida de pantalla">
+		<Card className="preview-pane min-w-0 p-3.5 space-y-3" aria-label="Previsualització real de la pàgina">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<SegmentedControl aria-label="Mida de pantalla">
 					{(Object.keys(VIEWPORT_DIMS) as PreviewViewport[]).map((vp) => (
-						<button
-							key={vp}
-							type="button"
-							className="pill-btn preview-pill"
-							aria-pressed={viewport === vp}
-							onClick={() => setViewport(vp)}
-						>
+						<SegmentedOption key={vp} active={viewport === vp} onClick={() => setViewport(vp)}>
+							<ViewportIcon vp={vp} />
 							{VIEWPORT_DIMS[vp].label}
-						</button>
+						</SegmentedOption>
 					))}
-				</div>
+				</SegmentedControl>
 
-				<div className="admin-pills" role="group" aria-label="Idioma de previsualització">
+				<SegmentedControl aria-label="Idioma de previsualització">
 					{(['ca', 'es', 'en'] as const).map((code) => (
-						<button
-							key={code}
-							type="button"
-							className="pill-btn preview-pill"
-							aria-pressed={locale === code}
-							onClick={() => onChangeLocale(code)}
-						>
+						<SegmentedOption key={code} active={locale === code} onClick={() => onChangeLocale(code)}>
 							{code.toUpperCase()}
-						</button>
+						</SegmentedOption>
 					))}
-				</div>
+				</SegmentedControl>
 
 				{routeOptions.length > 1 && (
-					<div className="admin-pills" role="group" aria-label="Vista">
+					<SegmentedControl aria-label="Vista">
 						{routeOptions.map((opt, idx) => (
-							<button
-								key={opt.label}
-								type="button"
-								className="pill-btn preview-pill"
-								aria-pressed={safeIdx === idx}
-								onClick={() => setRouteIdx(idx)}
-							>
+							<SegmentedOption key={opt.label} active={safeIdx === idx} onClick={() => setRouteIdx(idx)}>
 								{opt.label}
-							</button>
+							</SegmentedOption>
 						))}
-					</div>
+					</SegmentedControl>
 				)}
 
-				<div className="admin-pills">
-					<button
-						type="button"
-						className="pill-btn preview-pill"
-						aria-pressed={theme === 'dark'}
+				<SegmentedControl aria-label="Opcions de previsualització">
+					<SegmentedOption
+						active={theme === 'dark'}
 						onClick={() => setTheme((curr) => (curr === 'dark' ? 'light' : 'dark'))}
 					>
+						{theme === 'dark' ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
 						{theme === 'dark' ? 'Fosc' : 'Clar'}
-					</button>
-					<button
-						type="button"
-						className="pill-btn preview-pill"
-						aria-pressed={interactive}
-						onClick={() => setInteractive((curr) => !curr)}
-					>
+					</SegmentedOption>
+					<SegmentedOption active={interactive} onClick={() => setInteractive((curr) => !curr)}>
+						<MousePointerClick aria-hidden="true" />
 						Edició visual
-					</button>
-				</div>
+					</SegmentedOption>
+				</SegmentedControl>
 			</div>
 
-			<div className="preview-url-bar">
-				<code>{pathname}</code>
-				<span className="field-hint">
+			<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/75 px-3 py-1.5 text-xs">
+				<code className="font-mono text-foreground">{pathname}</code>
+				<span className="text-muted-foreground">
 					{interactive ? 'Clica un text o foto per anar al seu camp' : 'Només lectura'}
 				</span>
 			</div>
@@ -195,6 +182,6 @@ export function LivePreviewPane({
 					/>
 				</div>
 			</div>
-		</section>
+		</Card>
 	);
 }

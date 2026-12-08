@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
+import { History, RotateCcw } from 'lucide-react';
 import { listRevisions, revertRevision, type RevisionEntry } from './api';
+import { Alert } from './ui/alert';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Card, CardContent, CardHeader } from './ui/card';
 
 export function RevisionHistory({
 	entityType,
@@ -49,44 +54,53 @@ export function RevisionHistory({
 	};
 
 	return (
-		<div className="admin-card stack-sm">
-			<div className="admin-toolbar" style={{ marginBottom: 0 }}>
-				<strong>Historial de versions</strong>
-				<button type="button" className="btn" onClick={toggle}>
+		<Card>
+			<CardHeader className="items-center pb-4">
+				<strong className="flex items-center gap-2 text-sm font-semibold text-foreground">
+					<History className="size-4 text-muted-foreground" aria-hidden="true" />
+					Historial de versions
+				</strong>
+				<Button variant="outline" size="sm" onClick={toggle}>
 					{open ? 'Amagar historial' : 'Veure revisions'}
-				</button>
-			</div>
+				</Button>
+			</CardHeader>
 			{open && (
-				<div className="stack-sm">
-					{error && <p className="status-banner" data-tone="error" role="alert">{error}</p>}
+				<CardContent className="space-y-3 pt-0">
+					{error && <Alert tone="error">{error}</Alert>}
 					{loading ? (
-						<p className="field-hint">Carregant historial…</p>
+						<p className="text-xs text-muted-foreground m-0">Carregant historial…</p>
 					) : revisions.length === 0 ? (
-						<p className="field-hint">Encara no hi ha revisions desades per a aquest element.</p>
+						<p className="text-xs text-muted-foreground m-0">
+							Encara no hi ha revisions desades per a aquest element.
+						</p>
 					) : (
-						<ul className="photo-list">
+						<ul className="divide-y divide-border m-0 p-0 list-none">
 							{revisions.map((rev, idx) => (
-								<li key={rev.id} className="work-row-meta" style={{ justifyContent: 'space-between', padding: '0.5rem 0', borderBottom: '1px solid var(--hairline)' }}>
-									<span>
-										<span className="tag" style={{ marginRight: '0.5rem' }}>{rev.action}</span>
-										{new Date(rev.createdAt).toLocaleString('ca-ES')} · {rev.actor}
+								<li key={rev.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+									<span className="flex flex-wrap items-center gap-2">
+										<Badge variant="outline">{rev.action}</Badge>
+										<span className="tabular-nums text-foreground">
+											{new Date(rev.createdAt).toLocaleString('ca-ES')}
+										</span>
+										<span className="text-muted-foreground">· {rev.actor}</span>
 									</span>
 									{idx > 0 && (
-										<button
-											type="button"
-											className="btn"
+										<Button
+											variant="outline"
+											size="xs"
 											disabled={busyId !== null}
-											onClick={() => handleRevert(rev.id)}
+											onClick={() => void handleRevert(rev.id)}
 										>
+											<RotateCcw className="size-3" aria-hidden="true" />
 											{busyId === rev.id ? 'Revertint…' : 'Revertir'}
-										</button>
+										</Button>
 									)}
 								</li>
 							))}
 						</ul>
 					)}
-				</div>
+				</CardContent>
 			)}
-		</div>
+		</Card>
 	);
 }

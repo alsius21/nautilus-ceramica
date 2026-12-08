@@ -3,6 +3,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { AboutContent, CookiesContent, HomeContent, LegalContent, SiteSnapshot, StudioSettings } from '@/lib/content';
 import type { Locale } from '@/i18n';
 import type { AdminPageKey } from './api';
+import { DictionaryManager } from './features/pages/DictionaryManager';
+import {
+	AboutFields,
+	CookiesFields,
+	HomeFields,
+	LegalFields,
+	LOCALE_NAMES,
+	LOCALES,
+	StudioFields,
+} from './features/pages/PageFields';
 import { LivePreviewPane, type PreviewRouteOption } from './LivePreviewPane';
 import { adminQueryKeys } from './queries/client';
 import {
@@ -14,7 +24,12 @@ import {
 import { RevisionHistory } from './RevisionList';
 import { analyzeEditorialPageSeo } from './seo-analyzer';
 import { SeoAuditPanel } from './SeoAuditPanel';
-import { SpellcheckField, useDictionary } from './SpellcheckField';
+import { Alert } from './ui/alert';
+import { Button } from './ui/button';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from './ui/card';
+import { SegmentedControl, SegmentedOption } from './ui/segmented-control';
+import { Skeleton } from './ui/skeleton';
+import { ViewModeSwitch } from './ui/view-mode-switch';
 import { useAdminSnapshot, useWorkspaceViewMode } from './useAdminSnapshot';
 
 function focusPageField(fieldKey: string, switchLocale: (code: Locale) => void) {
@@ -45,9 +60,6 @@ const PAGE_LABELS: Record<AdminPageKey, string> = {
 	cookies: 'Política de cookies',
 	studio: 'Estudi i botiga',
 };
-
-const LOCALES: Locale[] = ['ca', 'es', 'en'];
-const LOCALE_NAMES: Record<Locale, string> = { ca: 'Català', es: 'Castellà', en: 'Anglès' };
 
 function clone<T>(value: T): T {
 	return JSON.parse(JSON.stringify(value)) as T;
@@ -181,146 +193,127 @@ export function PagesPanel() {
 	const activeBanner = banner ?? (loadError ? { text: loadError, tone: 'error' as const } : null);
 
 	return (
-		<div className="stack-lg">
-			<div className="admin-toolbar">
-				<div>
-					<h1 className="admin-title">Textos i Estudi</h1>
-					<p className="admin-subtitle">Edita les pàgines editorials i la configuració pública en català, castellà i anglès.</p>
+		<div className="space-y-6">
+			<div className="flex flex-wrap items-end justify-between gap-4">
+				<div className="space-y-1">
+					<h1 className="font-display text-3xl sm:text-4xl font-normal tracking-tight text-foreground m-0">
+						Textos i Estudi
+					</h1>
+					<p className="text-sm text-muted-foreground m-0">
+						Edita les pàgines editorials i la configuració pública en català, castellà i anglès.
+					</p>
 				</div>
-				<div className="admin-pills">
+				<SegmentedControl aria-label="Pàgina editorial">
 					{(Object.keys(PAGE_LABELS) as AdminPageKey[]).map((key) => (
-						<button
-							key={key}
-							type="button"
-							className="pill-btn"
-							aria-pressed={selectedKey === key}
-							onClick={() => selectPage(key)}
-						>
+						<SegmentedOption key={key} active={selectedKey === key} onClick={() => selectPage(key)}>
 							{PAGE_LABELS[key]}
-						</button>
+						</SegmentedOption>
 					))}
-				</div>
+				</SegmentedControl>
 			</div>
 
-			{activeBanner && <p className="status-banner" data-tone={activeBanner.tone} role="status">{activeBanner.text}</p>}
+			{activeBanner && <Alert tone={activeBanner.tone}>{activeBanner.text}</Alert>}
 
 			{pages[selectedKey]?.draft && (
-				<div className="status-banner" data-tone="warn" role="status" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-					<span>Hi ha un esborrany desat des de l’editor visual sense publicar.</span>
-					<div className="admin-actions-bar">
-						<button
-							type="button"
-							className="btn"
-							onClick={() => {
-								if (pages[selectedKey]?.draft) {
-									setDraft(clone(pages[selectedKey]!.draft));
-									setBanner({ text: 'Esborrany carregat al formulari.', tone: 'ok' });
-								}
-							}}
-						>
-							Carregar esborrany
-						</button>
-						<button type="button" className="btn btn-quiet" disabled={saving} onClick={() => void handleDiscardDraft()}>
-							Descartar esborrany
-						</button>
+				<Alert tone="warn">
+					<div className="flex flex-wrap items-center justify-between gap-3 w-full">
+						<span>Hi ha un esborrany desat des de l’editor visual sense publicar.</span>
+						<div className="flex flex-wrap items-center gap-2">
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => {
+									if (pages[selectedKey]?.draft) {
+										setDraft(clone(pages[selectedKey]!.draft));
+										setBanner({ text: 'Esborrany carregat al formulari.', tone: 'ok' });
+									}
+								}}
+							>
+								Carregar esborrany
+							</Button>
+							<Button variant="ghost" size="sm" disabled={saving} onClick={() => void handleDiscardDraft()}>
+								Descartar esborrany
+							</Button>
+						</div>
 					</div>
-				</div>
+				</Alert>
 			)}
 
 			{loading || !draft ? (
-				<p className="field-hint">Carregant contingut…</p>
+				<Card className="p-6 space-y-4">
+					<Skeleton className="h-7 w-48" />
+					<Skeleton className="h-10 w-full" />
+					<Skeleton className="h-24 w-full" />
+				</Card>
 			) : (
-				<div className="stack-md">
+				<div className="space-y-4">
 					{selectedKey !== 'studio' && (
-						<div className="admin-actions-bar" style={{ justifyContent: 'flex-end' }}>
-							<div className="admin-pills" role="group" aria-label="Mode de vista">
-								{isWide && (
-									<button type="button" className="pill-btn" aria-pressed={viewMode === 'split'} onClick={() => setViewMode('split')}>
-										Dividit
-									</button>
-								)}
-								<button type="button" className="pill-btn" aria-pressed={viewMode === 'edit'} onClick={() => setViewMode('edit')}>
-									Formulari
-								</button>
-								<button type="button" className="pill-btn" aria-pressed={viewMode === 'preview'} onClick={() => setViewMode('preview')}>
-									Previsualització
-								</button>
-							</div>
+						<div className="flex justify-end">
+							<ViewModeSwitch isWide={isWide} viewMode={viewMode} onChange={setViewMode} />
 						</div>
 					)}
 
-					<div className={selectedKey !== 'studio' && viewMode === 'split' ? 'workspace-split' : 'stack-lg'}>
+					<div className={selectedKey !== 'studio' && viewMode === 'split' ? 'workspace-split grid gap-6 items-start xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]' : 'space-y-6'}>
 						{(selectedKey === 'studio' || viewMode !== 'preview') && (
-							<div className={selectedKey !== 'studio' && viewMode === 'split' ? 'stack-lg' : 'editor-layout'}>
-								<form className="admin-card stack-lg" onSubmit={handleSave}>
-									<div className="admin-toolbar" style={{ marginBottom: 0 }}>
-										<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>{PAGE_LABELS[selectedKey]}</h2>
-										{selectedKey !== 'studio' && (
-											<div className="admin-pills">
-												{LOCALES.map((code) => (
-													<button
-														key={code}
-														type="button"
-														className="pill-btn"
-														aria-pressed={locale === code}
-														onClick={() => setLocale(code)}
-													>
-														{LOCALE_NAMES[code]}
-													</button>
-												))}
-											</div>
-										)}
-									</div>
-
-									{selectedKey === 'studio' && (
-										<StudioFields value={draft as StudioSettings} onChange={setDraft} />
-									)}
-									{selectedKey === 'home' && (
-										<HomeFields
-											locale={locale}
-											value={(draft as Record<Locale, HomeContent>)[locale]}
-											onChange={(next) => setDraft({ ...(draft as Record<Locale, HomeContent>), [locale]: next })}
-										/>
-									)}
-									{selectedKey === 'about' && (
-										<AboutFields
-											locale={locale}
-											value={(draft as Record<Locale, AboutContent>)[locale]}
-											onChange={(next) => setDraft({ ...(draft as Record<Locale, AboutContent>), [locale]: next })}
-										/>
-									)}
-									{selectedKey === 'legal' && (
-										<LegalFields
-											locale={locale}
-											value={(draft as Record<Locale, LegalContent>)[locale]}
-											onChange={(next) => setDraft({ ...(draft as Record<Locale, LegalContent>), [locale]: next })}
-										/>
-									)}
-									{selectedKey === 'cookies' && (
-										<CookiesFields
-											locale={locale}
-											value={(draft as Record<Locale, CookiesContent>)[locale]}
-											onChange={(next) => setDraft({ ...(draft as Record<Locale, CookiesContent>), [locale]: next })}
-										/>
-									)}
-
-									<div className="admin-actions-bar" style={{ justifyContent: 'flex-end' }}>
-										<button type="button" className="btn" disabled={saving} onClick={() => void handleSaveDraft()}>
-											Desar esborrany
-										</button>
-										<button type="submit" className="btn btn-primary" disabled={saving}>
-											{saving ? 'Desant…' : 'Publicar canvis'}
-										</button>
-									</div>
+							<div className={selectedKey !== 'studio' && viewMode === 'split' ? 'space-y-6' : 'grid grid-cols-1 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)] gap-6 items-start'}>
+								<form onSubmit={handleSave}>
+									<Card>
+										<CardHeader className="items-center">
+											<CardTitle>{PAGE_LABELS[selectedKey]}</CardTitle>
+											{selectedKey !== 'studio' && (
+												<SegmentedControl aria-label="Idioma de l'edició">
+													{LOCALES.map((code) => (
+														<SegmentedOption key={code} active={locale === code} onClick={() => setLocale(code)}>
+															{LOCALE_NAMES[code]}
+														</SegmentedOption>
+													))}
+												</SegmentedControl>
+											)}
+										</CardHeader>
+										<CardContent>
+											{selectedKey === 'studio' && <StudioFields value={draft as StudioSettings} onChange={setDraft} />}
+											{selectedKey === 'home' && (
+												<HomeFields
+													locale={locale}
+													value={(draft as Record<Locale, HomeContent>)[locale]}
+													onChange={(next) => setDraft({ ...(draft as Record<Locale, HomeContent>), [locale]: next })}
+												/>
+											)}
+											{selectedKey === 'about' && (
+												<AboutFields
+													locale={locale}
+													value={(draft as Record<Locale, AboutContent>)[locale]}
+													onChange={(next) => setDraft({ ...(draft as Record<Locale, AboutContent>), [locale]: next })}
+												/>
+											)}
+											{selectedKey === 'legal' && (
+												<LegalFields
+													locale={locale}
+													value={(draft as Record<Locale, LegalContent>)[locale]}
+													onChange={(next) => setDraft({ ...(draft as Record<Locale, LegalContent>), [locale]: next })}
+												/>
+											)}
+											{selectedKey === 'cookies' && (
+												<CookiesFields
+													locale={locale}
+													value={(draft as Record<Locale, CookiesContent>)[locale]}
+													onChange={(next) => setDraft({ ...(draft as Record<Locale, CookiesContent>), [locale]: next })}
+												/>
+											)}
+										</CardContent>
+										<CardFooter>
+											<Button variant="outline" disabled={saving} onClick={() => void handleSaveDraft()}>
+												Desar esborrany
+											</Button>
+											<Button type="submit" variant="default" disabled={saving}>
+												{saving ? 'Desant…' : 'Publicar canvis'}
+											</Button>
+										</CardFooter>
+									</Card>
 								</form>
 
-								<aside className="stack-lg">
-									{seoReport && (
-										<SeoAuditPanel
-											report={seoReport}
-											onFocusField={handleSelectField}
-										/>
-									)}
+								<aside className="space-y-6">
+									{seoReport && <SeoAuditPanel report={seoReport} onFocusField={handleSelectField} />}
 									{selectedKey === 'studio' && <DictionaryManager />}
 									<RevisionHistory
 										key={selectedKey}
@@ -351,245 +344,6 @@ export function PagesPanel() {
 					</div>
 				</div>
 			)}
-		</div>
-	);
-}
-
-function TextField({
-	label,
-	value,
-	onChange,
-	multiline = false,
-	type = 'text',
-	fieldKey,
-	locale,
-}: {
-	label: string;
-	value: string;
-	onChange: (value: string) => void;
-	multiline?: boolean;
-	type?: string;
-	fieldKey?: string;
-	locale?: Locale;
-}) {
-	if (locale && type === 'text') {
-		return (
-			<SpellcheckField
-				label={label}
-				locale={locale}
-				multiline={multiline}
-				fieldKey={fieldKey}
-				value={value}
-				onChange={onChange}
-			/>
-		);
-	}
-	return (
-		<label className="field" data-field-key={fieldKey}>
-			<span className="field-label">{label}</span>
-			{multiline ? (
-				<textarea rows={3} spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} />
-			) : (
-				<input type={type} spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} />
-			)}
-		</label>
-	);
-}
-
-function DictionaryManager() {
-	const { terms, addTerm, removeTerm } = useDictionary();
-	const [newTerm, setNewTerm] = useState('');
-	const [newLocale, setNewLocale] = useState<'all' | Locale>('all');
-	const [busy, setBusy] = useState(false);
-
-	const submit = async () => {
-		const clean = newTerm.trim();
-		if (!clean || busy) return;
-		setBusy(true);
-		try {
-			await addTerm(clean, newLocale);
-			setNewTerm('');
-		} finally {
-			setBusy(false);
-		}
-	};
-
-	return (
-		<section className="admin-card stack-sm" aria-label="Diccionari del taller">
-			<strong>Diccionari del taller ({terms.length})</strong>
-			<p className="field-hint">Termes propis de ceràmica i noms que el corrector no marcarà mai com a error.</p>
-			<div className="dict-add-row">
-				<input
-					type="text"
-					spellCheck={false}
-					placeholder="Nou terme (p. ex. RakuNou)"
-					value={newTerm}
-					onChange={(e) => setNewTerm(e.target.value)}
-					onKeyDown={(e) => {
-						if (e.key === 'Enter') {
-							e.preventDefault();
-							void submit();
-						}
-					}}
-				/>
-				<select aria-label="Idioma del terme" value={newLocale} onChange={(e) => setNewLocale(e.target.value as 'all' | Locale)}>
-					<option value="all">Tots</option>
-					<option value="ca">CA</option>
-					<option value="es">ES</option>
-					<option value="en">EN</option>
-				</select>
-				<button type="button" className="btn" disabled={busy || !newTerm.trim()} onClick={() => void submit()}>
-					Afegir terme
-				</button>
-			</div>
-			<ul className="dict-chip-list">
-				{terms.map((entry) => (
-					<li key={entry.term} className="dict-chip">
-						<span>{entry.term}</span>
-						<span className="dict-chip-loc">{entry.locale.toUpperCase()}</span>
-						{entry.createdBy !== 'seed' && (
-							<button
-								type="button"
-								className="dict-chip-del"
-								aria-label={`Eliminar terme ${entry.term}`}
-								onClick={() => void removeTerm(entry.term)}
-							>
-								×
-							</button>
-						)}
-					</li>
-				))}
-			</ul>
-		</section>
-	);
-}
-
-function StudioFields({ value, onChange }: { value: StudioSettings; onChange: (next: StudioSettings) => void }) {
-	return (
-		<div className="stack-md">
-			<div className="grid-2">
-				<TextField label="Nom de marca" value={value.brandName} onChange={(brandName) => onChange({ ...value, brandName })} />
-				<TextField label="Correu de contacte" type="email" value={value.contactEmail} onChange={(contactEmail) => onChange({ ...value, contactEmail })} />
-			</div>
-			<TextField label="URL d’Instagram" type="url" value={value.instagramUrl} onChange={(instagramUrl) => onChange({ ...value, instagramUrl })} />
-			<label className="check-row">
-				<input type="checkbox" checked={value.shopEnabled} onChange={(e) => onChange({ ...value, shopEnabled: e.target.checked })} />
-				<span>Botiga pública activa (mostra preus, selecció i formulari)</span>
-			</label>
-			{LOCALES.map((code) => (
-				<div key={code} className="admin-card stack-sm" style={{ background: 'var(--paper)' }}>
-					<strong>Avís botiga tancada ({LOCALE_NAMES[code]})</strong>
-					<TextField
-						locale={code}
-						label="Títol"
-						value={value.shopDisabledTitle[code]}
-						onChange={(v) => onChange({ ...value, shopDisabledTitle: { ...value.shopDisabledTitle, [code]: v } })}
-					/>
-					<TextField
-						locale={code}
-						label="Descripció"
-						multiline
-						value={value.shopDisabledDescription[code]}
-						onChange={(v) => onChange({ ...value, shopDisabledDescription: { ...value.shopDisabledDescription, [code]: v } })}
-					/>
-				</div>
-			))}
-		</div>
-	);
-}
-
-function HomeFields({ locale, value, onChange }: { locale: Locale; value: HomeContent; onChange: (next: HomeContent) => void }) {
-	return (
-		<div className="stack-md">
-			<div className="grid-2">
-				<TextField locale={locale} fieldKey="eyebrow" label="Subtítol superior (eyebrow)" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
-				<TextField locale={locale} fieldKey="exploreCta" label="Botó principal" value={value.exploreCta} onChange={(exploreCta) => onChange({ ...value, exploreCta })} />
-			</div>
-			<TextField locale={locale} fieldKey="title" label="Títol de portada (salt de línia opcional)" multiline value={value.title} onChange={(title) => onChange({ ...value, title })} />
-			<TextField locale={locale} fieldKey="description" label="Descripció de portada" multiline value={value.description} onChange={(description) => onChange({ ...value, description })} />
-			<div className="grid-2">
-				<TextField locale={locale} fieldKey="galleryTitle" label="Títol Galeria" value={value.galleryTitle} onChange={(galleryTitle) => onChange({ ...value, galleryTitle })} />
-				<TextField locale={locale} fieldKey="galleryDescription" label="Descripció Galeria" value={value.galleryDescription} onChange={(galleryDescription) => onChange({ ...value, galleryDescription })} />
-				<TextField locale={locale} fieldKey="shopTitle" label="Títol Botiga" value={value.shopTitle} onChange={(shopTitle) => onChange({ ...value, shopTitle })} />
-				<TextField locale={locale} fieldKey="shopDescription" label="Descripció Botiga" value={value.shopDescription} onChange={(shopDescription) => onChange({ ...value, shopDescription })} />
-			</div>
-			<div className="grid-3">
-				<TextField locale={locale} fieldKey="exhibitionsEyebrow" label="Etiqueta Exposicions" value={value.exhibitionsEyebrow} onChange={(exhibitionsEyebrow) => onChange({ ...value, exhibitionsEyebrow })} />
-				<TextField locale={locale} fieldKey="exhibitionsTitle" label="Títol Exposicions" value={value.exhibitionsTitle} onChange={(exhibitionsTitle) => onChange({ ...value, exhibitionsTitle })} />
-				<TextField locale={locale} fieldKey="exhibitionsDescription" label="Descripció Exposicions" value={value.exhibitionsDescription} onChange={(exhibitionsDescription) => onChange({ ...value, exhibitionsDescription })} />
-			</div>
-		</div>
-	);
-}
-
-function AboutFields({ locale, value, onChange }: { locale: Locale; value: AboutContent; onChange: (next: AboutContent) => void }) {
-	return (
-		<div className="stack-md">
-			<div className="grid-2">
-				<TextField locale={locale} fieldKey="eyebrow" label="Etiqueta (eyebrow)" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
-				<TextField locale={locale} fieldKey="title" label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
-			</div>
-			<TextField locale={locale} fieldKey="lead" label="Introducció (lead)" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
-			{(['s1', 's4', 's5'] as const).map((k) => (
-				<div key={k} className="grid-2">
-					<TextField locale={locale} fieldKey={`${k}.title`} label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
-					<TextField locale={locale} fieldKey={`${k}.body`} label={`${k.toUpperCase()} · Text`} multiline value={value[k].body} onChange={(b) => onChange({ ...value, [k]: { ...value[k], body: b } })} />
-				</div>
-			))}
-			{(['s2', 's3'] as const).map((k) => (
-				<div key={k} className="admin-card stack-sm" style={{ background: 'var(--paper)' }}>
-					<TextField locale={locale} fieldKey={`${k}.title`} label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
-					<TextField locale={locale} fieldKey={`${k}.body`} label={`${k.toUpperCase()} · Text abans de l’enllaç`} value={value[k].body} onChange={(b) => onChange({ ...value, [k]: { ...value[k], body: b } })} />
-					<div className="grid-2">
-						<TextField locale={locale} label="Etiqueta enllaç" value={value[k].link.label} onChange={(l) => onChange({ ...value, [k]: { ...value[k], link: { ...value[k].link, label: l } } })} />
-						<TextField label="URL enllaç" type="url" value={value[k].link.url} onChange={(u) => onChange({ ...value, [k]: { ...value[k], link: { ...value[k].link, url: u } } })} />
-					</div>
-					<TextField locale={locale} label="Text després de l’enllaç" value={value[k].after} onChange={(a) => onChange({ ...value, [k]: { ...value[k], after: a } })} />
-				</div>
-			))}
-		</div>
-	);
-}
-
-function LegalFields({ locale, value, onChange }: { locale: Locale; value: LegalContent; onChange: (next: LegalContent) => void }) {
-	return (
-		<div className="stack-md">
-			<div className="grid-3">
-				<TextField locale={locale} fieldKey="eyebrow" label="Etiqueta" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
-				<TextField locale={locale} fieldKey="title" label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
-				<TextField fieldKey="updated" label="Data d’actualització" value={value.updated} onChange={(updated) => onChange({ ...value, updated })} />
-			</div>
-			<TextField locale={locale} fieldKey="lead" label="Introducció" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
-			{(['s2', 's3', 's5', 's6'] as const).map((k) => (
-				<div key={k} className="stack-sm">
-					<TextField locale={locale} fieldKey={`${k}.title`} label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
-					<TextField locale={locale} fieldKey={`${k}.body`} label={`${k.toUpperCase()} · Text`} multiline value={value[k].body} onChange={(b) => onChange({ ...value, [k]: { ...value[k], body: b } })} />
-				</div>
-			))}
-			<div className="stack-sm">
-				<TextField locale={locale} fieldKey="s4.title" label="S4 · Títol" value={value.s4.title} onChange={(t) => onChange({ ...value, s4: { ...value.s4, title: t } })} />
-				<TextField locale={locale} fieldKey="s4.body" label="S4 · Text" multiline value={value.s4.body} onChange={(b) => onChange({ ...value, s4: { ...value.s4, body: b } })} />
-				<TextField locale={locale} label="S4 · Enllaç política de cookies" value={value.s4.linkLabel} onChange={(l) => onChange({ ...value, s4: { ...value.s4, linkLabel: l } })} />
-			</div>
-		</div>
-	);
-}
-
-function CookiesFields({ locale, value, onChange }: { locale: Locale; value: CookiesContent; onChange: (next: CookiesContent) => void }) {
-	return (
-		<div className="stack-md">
-			<div className="grid-3">
-				<TextField locale={locale} fieldKey="eyebrow" label="Etiqueta" value={value.eyebrow} onChange={(eyebrow) => onChange({ ...value, eyebrow })} />
-				<TextField locale={locale} fieldKey="title" label="Títol" value={value.title} onChange={(title) => onChange({ ...value, title })} />
-				<TextField fieldKey="updated" label="Data d’actualització" value={value.updated} onChange={(updated) => onChange({ ...value, updated })} />
-			</div>
-			<TextField locale={locale} fieldKey="lead" label="Introducció" multiline value={value.lead} onChange={(lead) => onChange({ ...value, lead })} />
-			{(['s1', 's2', 's3', 's4', 's5'] as const).map((k) => (
-				<div key={k} className="stack-sm">
-					<TextField locale={locale} fieldKey={`${k}.title`} label={`${k.toUpperCase()} · Títol`} value={value[k].title} onChange={(t) => onChange({ ...value, [k]: { ...value[k], title: t } })} />
-					<TextField locale={locale} fieldKey={`${k}.body`} label={`${k.toUpperCase()} · Text`} multiline value={value[k].body} onChange={(b) => onChange({ ...value, [k]: { ...value[k], body: b } })} />
-				</div>
-			))}
 		</div>
 	);
 }

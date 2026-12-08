@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ExternalLink, Mail, RotateCw, ShieldAlert, Trash2 } from 'lucide-react';
 import type { InquiryRecord } from './api';
 import {
 	useEraseInquiryPiiMutation,
@@ -8,6 +9,17 @@ import {
 	useRetryInquiryEmailMutation,
 	useUpdateInquiryMutation,
 } from './queries/cms';
+import { Alert } from './ui/alert';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
+import { Label } from './ui/label';
+import { NativeSelect } from './ui/native-select';
+import { SegmentedControl, SegmentedOption } from './ui/segmented-control';
+import { Separator } from './ui/separator';
+import { Skeleton } from './ui/skeleton';
+import { Textarea } from './ui/textarea';
+import { cn } from './ui/utils';
 
 const WORKFLOW_LABELS: Record<InquiryRecord['workflowStatus'], string> = {
 	new: 'Nova',
@@ -57,10 +69,7 @@ export function InquiriesPanel() {
 		if (!selected) return;
 		setDraftsById((curr) => ({
 			...curr,
-			[selected.id]: {
-				notes,
-				workflow: curr[selected.id]?.workflow ?? selected.workflowStatus,
-			},
+			[selected.id]: { notes, workflow: curr[selected.id]?.workflow ?? selected.workflowStatus },
 		}));
 	};
 
@@ -68,10 +77,7 @@ export function InquiriesPanel() {
 		if (!selected) return;
 		setDraftsById((curr) => ({
 			...curr,
-			[selected.id]: {
-				notes: curr[selected.id]?.notes ?? selected.adminNotes,
-				workflow,
-			},
+			[selected.id]: { notes: curr[selected.id]?.notes ?? selected.adminNotes, workflow },
 		}));
 	};
 
@@ -86,6 +92,16 @@ export function InquiriesPanel() {
 		if (filter === 'failed') return item.emailStatus === 'failed';
 		return item.workflowStatus === filter;
 	});
+
+	const filterCounts: Record<typeof filter, number> = {
+		all: inquiries.length,
+		failed: inquiries.filter((i) => i.emailStatus === 'failed').length,
+		new: inquiries.filter((i) => i.workflowStatus === 'new').length,
+		replied: inquiries.filter((i) => i.workflowStatus === 'replied').length,
+		reserved: inquiries.filter((i) => i.workflowStatus === 'reserved').length,
+		closed: inquiries.filter((i) => i.workflowStatus === 'closed').length,
+		spam: inquiries.filter((i) => i.workflowStatus === 'spam').length,
+	};
 
 	const busy =
 		updateMutation.isPending ||
@@ -148,20 +164,25 @@ export function InquiriesPanel() {
 		(queryError instanceof Error ? { text: queryError.message, tone: 'error' as const } : null);
 
 	return (
-		<div className="stack-lg">
-			<div className="admin-toolbar">
-				<div>
-					<h1 className="admin-title">Sol·licituds i correus</h1>
-					<p className="admin-subtitle">Inbox transaccional, reintent de correus fallits i gestió RGPD.</p>
+		<div className="space-y-6">
+			<div className="flex flex-wrap items-end justify-between gap-4">
+				<div className="space-y-1">
+					<h1 className="font-display text-3xl sm:text-4xl font-normal tracking-tight text-foreground m-0">
+						Sol·licituds i correus
+					</h1>
+					<p className="text-sm text-muted-foreground m-0">
+						Inbox transaccional, reintent de correus fallits i gestió RGPD.
+					</p>
 				</div>
-				<button type="button" className="btn" disabled={busy} onClick={() => void handlePurgeExpired()}>
+				<Button variant="outline" disabled={busy} onClick={() => void handlePurgeExpired()}>
+					<ShieldAlert className="size-4" aria-hidden="true" />
 					Anonimitzar caducades (&gt;12 mesos)
-				</button>
+				</Button>
 			</div>
 
-			{activeBanner && <p className="status-banner" data-tone={activeBanner.tone} role="status">{activeBanner.text}</p>}
+			{activeBanner && <Alert tone={activeBanner.tone}>{activeBanner.text}</Alert>}
 
-			<div className="admin-pills">
+			<SegmentedControl aria-label="Filtrar sol·licituds">
 				{(
 					[
 						['all', 'Totes'],
@@ -172,147 +193,183 @@ export function InquiriesPanel() {
 						['closed', 'Tancades'],
 					] as const
 				).map(([key, label]) => (
-					<button
-						key={key}
-						type="button"
-						className="pill-btn"
-						aria-pressed={filter === key}
-						onClick={() => setFilter(key)}
-					>
-						{label}
-					</button>
+					<SegmentedOption key={key} active={filter === key} onClick={() => setFilter(key)}>
+						<span>{label}</span>
+						<span className="text-[11px] opacity-70 tabular-nums">{filterCounts[key]}</span>
+					</SegmentedOption>
 				))}
-			</div>
+			</SegmentedControl>
 
 			{loading ? (
-				<p className="field-hint">Carregant sol·licituds…</p>
+				<Card className="p-6 space-y-3">
+					<Skeleton className="h-14 w-full" />
+					<Skeleton className="h-14 w-full" />
+				</Card>
 			) : visible.length === 0 ? (
-				<div className="admin-card">
-					<p className="field-hint" style={{ margin: 0 }}>No hi ha sol·licituds en aquesta vista.</p>
-				</div>
+				<Card className="p-8 text-center">
+					<p className="text-sm text-muted-foreground m-0">No hi ha sol·licituds en aquesta vista.</p>
+				</Card>
 			) : (
-				<div className="inquiry-layout">
-					<div className="stack-sm">
-						{visible.map((item) => (
-							<button
-								key={item.id}
-								type="button"
-								className="inquiry-card"
-								aria-current={selected?.id === item.id ? 'true' : undefined}
-								onClick={() => selectItem(item.id)}
-							>
-								<div className="work-row-meta" style={{ justifyContent: 'space-between' }}>
-									<strong>{item.erasedAt ? '[Dades anonimitzades · RGPD]' : item.customerName}</strong>
-									<span className="tag" data-tone={item.emailStatus}>{EMAIL_STATUS_LABELS[item.emailStatus]}</span>
-								</div>
-								<div className="work-row-meta">
-									<span className="tag">{WORKFLOW_LABELS[item.workflowStatus]}</span>
-									<span>{item.piecesText}</span>
-								</div>
-								<span className="field-hint">{new Date(item.createdAt).toLocaleString('ca-ES')}</span>
-							</button>
-						))}
+				<div className="grid grid-cols-1 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] gap-5 items-start">
+					<div className="space-y-2">
+						{visible.map((item) => {
+							const active = selected?.id === item.id;
+							return (
+								<button
+									key={item.id}
+									type="button"
+									aria-current={active ? 'true' : undefined}
+									onClick={() => selectItem(item.id)}
+									className={cn(
+										'inquiry-card w-full text-left rounded-xl border p-3.5 space-y-2 transition-all cursor-pointer',
+										active
+											? 'border-accent bg-card shadow-xs ring-1 ring-accent/30'
+											: 'border-border bg-card/75 hover:bg-card',
+									)}
+								>
+									<div className="flex items-center justify-between gap-2">
+										<strong className="text-sm font-semibold text-foreground truncate">
+											{item.erasedAt ? '[Dades anonimitzades · RGPD]' : item.customerName}
+										</strong>
+										<Badge variant={item.emailStatus}>{EMAIL_STATUS_LABELS[item.emailStatus]}</Badge>
+									</div>
+									<div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+										<Badge variant="outline">{WORKFLOW_LABELS[item.workflowStatus]}</Badge>
+										<span className="truncate">{item.piecesText}</span>
+									</div>
+									<span className="block text-[11px] text-muted-foreground tabular-nums">
+										{new Date(item.createdAt).toLocaleString('ca-ES')}
+									</span>
+								</button>
+							);
+						})}
 					</div>
 
 					{selected && (
-						<article className="admin-card stack-md">
-							<div className="admin-toolbar" style={{ marginBottom: 0 }}>
-								<div>
-									<h2 style={{ margin: 0, fontFamily: 'var(--display)', fontWeight: 400 }}>
-										{selected.erasedAt ? 'Sol·licitud anonimitzada' : selected.customerName}
-									</h2>
-									<p className="field-hint" style={{ margin: '0.2rem 0 0' }}>
-										{selected.erasedAt
-											? `PII esborrat el ${new Date(selected.erasedAt).toLocaleString('ca-ES')}`
-											: selected.customerEmail}
-									</p>
-								</div>
-								<span className="tag" data-tone={selected.emailStatus}>{EMAIL_STATUS_LABELS[selected.emailStatus]}</span>
-							</div>
+						<article className="min-w-0">
+							<Card>
+								<CardHeader className="items-start">
+									<div className="space-y-1">
+										<CardTitle className="text-2xl">
+											{selected.erasedAt ? 'Sol·licitud anonimitzada' : selected.customerName}
+										</CardTitle>
+										<CardDescription className="tabular-nums">
+											{selected.erasedAt
+												? `PII esborrat el ${new Date(selected.erasedAt).toLocaleString('ca-ES')}`
+												: selected.customerEmail}
+										</CardDescription>
+									</div>
+									<Badge variant={selected.emailStatus}>{EMAIL_STATUS_LABELS[selected.emailStatus]}</Badge>
+								</CardHeader>
 
-							<div className="stack-sm">
-								<span className="field-label">Peces sol·licitades ({selected.locale.toUpperCase()})</span>
-								<p style={{ margin: 0 }}>{selected.piecesText}</p>
-							</div>
+								<CardContent className="space-y-5">
+									<div className="space-y-1">
+										<Label>Peces sol·licitades ({selected.locale.toUpperCase()})</Label>
+										<p className="text-sm font-medium text-foreground m-0">{selected.piecesText}</p>
+									</div>
 
-							<div className="stack-sm">
-								<span className="field-label">Missatge</span>
-								<p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-									{selected.erasedAt ? '[Eliminat per sol·licitud RGPD]' : selected.message || '(Sense missatge)'}
-								</p>
-							</div>
-
-							<div className="admin-actions-bar">
-								{selected.emailStatus !== 'sent' && !selected.erasedAt && (
-									<button type="button" className="btn btn-accent" disabled={busy} onClick={() => void handleRetry()}>
-										Reintentar enviament
-									</button>
-								)}
-								{!selected.erasedAt && selected.customerEmail && (
-									<a
-										className="btn"
-										href={`mailto:${encodeURIComponent(selected.customerEmail)}?subject=${encodeURIComponent(`Re: Sol·licitud Nautilus — ${selected.piecesText}`)}`}
-									>
-										Respondre per correu ↗
-									</a>
-								)}
-							</div>
-
-							<div className="stack-sm" style={{ borderTop: '1px solid var(--hairline)', paddingTop: '0.85rem' }}>
-								<label className="field">
-									<span className="field-label">Estat de gestió</span>
-									<select value={workflowDraft} onChange={(e) => setWorkflowDraft(e.target.value as InquiryRecord['workflowStatus'])}>
-										{(Object.keys(WORKFLOW_LABELS) as InquiryRecord['workflowStatus'][]).map((k) => (
-											<option key={k} value={k}>{WORKFLOW_LABELS[k]}</option>
-										))}
-									</select>
-								</label>
-								<label className="field">
-									<span className="field-label">Notes internes del taller</span>
-									<textarea rows={3} value={notesDraft} onChange={(e) => setNotesDraft(e.target.value)} />
-								</label>
-								<div>
-									<button type="button" className="btn btn-primary" disabled={busy} onClick={() => void handleSaveNotes()}>
-										Desar gestió
-									</button>
-								</div>
-							</div>
-
-							<div className="stack-sm" style={{ borderTop: '1px solid var(--hairline)', paddingTop: '0.85rem' }}>
-								<span className="field-label">Registre d’enviaments ({selected.emailLogs?.length ?? 0})</span>
-								{selected.emailLastError && (
-									<p className="status-banner" data-tone="error" style={{ margin: 0 }}>{selected.emailLastError}</p>
-								)}
-								<ul className="photo-list">
-									{(selected.emailLogs ?? []).map((log) => (
-										<li key={log.id} className="work-row-meta" style={{ justifyContent: 'space-between' }}>
-											<span>
-												#{log.attemptNo} · <span className="tag" data-tone={log.status}>{log.status}</span> · {log.triggeredBy}
-											</span>
-											<span className="field-hint">{new Date(log.createdAt).toLocaleString('ca-ES')}</span>
-										</li>
-									))}
-								</ul>
-							</div>
-
-							{!selected.erasedAt && (
-								<div style={{ borderTop: '1px solid var(--hairline)', paddingTop: '0.85rem' }}>
-									{!confirmErase ? (
-										<button type="button" className="btn btn-danger" disabled={busy} onClick={() => setConfirmErase(true)}>
-											Esborrat RGPD
-										</button>
-									) : (
-										<div className="admin-actions-bar">
-											<button type="button" className="btn btn-danger" disabled={busy} onClick={() => void handleErase()}>
-												Confirmar esborrat definitiu
-											</button>
-											<button type="button" className="btn" onClick={() => setConfirmErase(false)}>
-												Cancel·lar
-											</button>
+									<div className="space-y-1.5">
+										<Label>Missatge</Label>
+										<div className="rounded-lg border border-border bg-background/70 p-3.5 text-sm leading-relaxed whitespace-pre-wrap text-foreground">
+											{selected.erasedAt ? '[Eliminat per sol·licitud RGPD]' : selected.message || '(Sense missatge)'}
 										</div>
+									</div>
+
+									<div className="flex flex-wrap items-center gap-2">
+										{selected.emailStatus !== 'sent' && !selected.erasedAt && (
+											<Button variant="accent" disabled={busy} onClick={() => void handleRetry()}>
+												<RotateCw className="size-3.5" aria-hidden="true" />
+												Reintentar enviament
+											</Button>
+										)}
+										{!selected.erasedAt && selected.customerEmail && (
+											<a
+												className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground hover:bg-muted/80 transition-colors"
+												href={`mailto:${encodeURIComponent(selected.customerEmail)}?subject=${encodeURIComponent(`Re: Sol·licitud Nautilus — ${selected.piecesText}`)}`}
+											>
+												<Mail className="size-3.5" aria-hidden="true" />
+												<span>Respondre per correu</span>
+												<ExternalLink className="size-3 opacity-70" aria-hidden="true" />
+												<span className="sr-only"> ↗</span>
+											</a>
+										)}
+									</div>
+
+									<Separator />
+
+									<div className="space-y-3">
+										<label className="block space-y-1.5 max-w-xs">
+											<Label>Estat de gestió</Label>
+											<NativeSelect
+												value={workflowDraft}
+												onChange={(e) => setWorkflowDraft(e.target.value as InquiryRecord['workflowStatus'])}
+											>
+												{(Object.keys(WORKFLOW_LABELS) as InquiryRecord['workflowStatus'][]).map((k) => (
+													<option key={k} value={k}>{WORKFLOW_LABELS[k]}</option>
+												))}
+											</NativeSelect>
+										</label>
+										<label className="block space-y-1.5">
+											<Label>Notes internes del taller</Label>
+											<Textarea rows={3} value={notesDraft} onChange={(e) => setNotesDraft(e.target.value)} />
+										</label>
+										<div>
+											<Button variant="default" disabled={busy} onClick={() => void handleSaveNotes()}>
+												Desar gestió
+											</Button>
+										</div>
+									</div>
+
+									<Separator />
+
+									<div className="space-y-2.5">
+										<Label>Registre d’enviaments ({selected.emailLogs?.length ?? 0})</Label>
+										{selected.emailLastError && <Alert tone="error">{selected.emailLastError}</Alert>}
+										<ul className="divide-y divide-border m-0 p-0 list-none">
+											{(selected.emailLogs ?? []).map((log) => (
+												<li key={log.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+													<span className="inline-flex items-center gap-2">
+														<span className="font-mono text-muted-foreground">#{log.attemptNo}</span>
+														<Badge variant={log.status}>{log.status}</Badge>
+														<span className="text-muted-foreground">{log.triggeredBy}</span>
+													</span>
+													<span className="text-muted-foreground tabular-nums">
+														{new Date(log.createdAt).toLocaleString('ca-ES')}
+													</span>
+												</li>
+											))}
+										</ul>
+									</div>
+
+									{!selected.erasedAt && (
+										<>
+											<Separator />
+											<div>
+												{!confirmErase ? (
+													<Button variant="destructive" size="sm" disabled={busy} onClick={() => setConfirmErase(true)}>
+														<Trash2 className="size-3.5" aria-hidden="true" />
+														Esborrat RGPD
+													</Button>
+												) : (
+													<Alert tone="error">
+														<div className="flex flex-wrap items-center justify-between gap-3 w-full">
+															<span>Aquesta acció anonimitza definitivament el nom, el correu i el missatge.</span>
+															<div className="flex flex-wrap items-center gap-2">
+																<Button variant="destructive" size="sm" disabled={busy} onClick={() => void handleErase()}>
+																	Confirmar esborrat definitiu
+																</Button>
+																<Button variant="outline" size="sm" onClick={() => setConfirmErase(false)}>
+																	Cancel·lar
+																</Button>
+															</div>
+														</div>
+													</Alert>
+												)}
+											</div>
+										</>
 									)}
-								</div>
-							)}
+								</CardContent>
+							</Card>
 						</article>
 					)}
 				</div>

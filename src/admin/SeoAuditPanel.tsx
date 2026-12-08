@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
+import { ArrowRight, ChevronDown, ChevronUp, Code2, Globe } from 'lucide-react';
 import type { Locale } from '@/i18n';
 import type { SeoAuditReport, SeoIssue } from './seo-analyzer';
+import { Alert } from './ui/alert';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Card, CardContent, CardHeader } from './ui/card';
+import { SegmentedControl, SegmentedOption } from './ui/segmented-control';
 
 const SEVERITY_LABEL: Record<SeoIssue['severity'], string> = {
 	error: 'Error',
@@ -8,10 +14,10 @@ const SEVERITY_LABEL: Record<SeoIssue['severity'], string> = {
 	hint: 'Suggeriment',
 };
 
-const SEVERITY_TONE: Record<SeoIssue['severity'], string> = {
+const SEVERITY_BADGE: Record<SeoIssue['severity'], 'archived' | 'draft' | 'secondary'> = {
 	error: 'archived',
 	warning: 'draft',
-	hint: 'sent',
+	hint: 'secondary',
 };
 
 export function SeoAuditPanel({
@@ -29,93 +35,73 @@ export function SeoAuditPanel({
 	const [showJsonLd, setShowJsonLd] = useState(false);
 
 	const summary = report.byLocale[locale];
-	const visibleIssues = [
-		...report.globalIssues,
-		...summary.issues,
-	];
-
+	const visibleIssues = [...report.globalIssues, ...summary.issues];
 	const ogSrc = previewImageUrl || summary.ogImage;
 
 	return (
-		<section className="admin-card stack-sm seo-audit-card" aria-label="Anàlisi tècnica SEO">
-			<div className="admin-toolbar" style={{ marginBottom: 0 }}>
-				<div className="stack-sm" style={{ gap: '0.2rem' }}>
-					<strong>Anàlisi SEO (HTML SSR)</strong>
-					<div className="work-row-meta">
-						<span className="tag" data-tone={report.indexable ? 'published' : 'draft'}>
+		<Card className="seo-audit-card" aria-label="Anàlisi tècnica SEO">
+			<CardHeader className="items-center pb-4">
+				<div className="space-y-1.5">
+					<div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+						<Globe className="size-4 text-muted-foreground" aria-hidden="true" />
+						<strong>Anàlisi SEO (HTML SSR)</strong>
+					</div>
+					<div className="flex flex-wrap items-center gap-1.5">
+						<Badge variant={report.indexable ? 'published' : 'draft'}>
 							{report.indexable ? 'Indexable' : 'No indexable (404)'}
-						</span>
+						</Badge>
 						{report.counts.error > 0 && (
-							<span className="tag" data-tone="archived">
+							<Badge variant="archived" className="tabular-nums">
 								{report.counts.error} {report.counts.error === 1 ? 'error' : 'errors'}
-							</span>
+							</Badge>
 						)}
 						{report.counts.warning > 0 && (
-							<span className="tag" data-tone="draft">
+							<Badge variant="draft" className="tabular-nums">
 								{report.counts.warning} {report.counts.warning === 1 ? 'avís' : 'avisos'}
-							</span>
+							</Badge>
 						)}
 						{report.counts.error === 0 && report.counts.warning === 0 && (
-							<span className="tag" data-tone="published">SEO tècnic net</span>
+							<Badge variant="published">SEO tècnic net</Badge>
 						)}
 					</div>
 				</div>
-				<button
-					type="button"
-					className="btn"
-					aria-expanded={open}
-					onClick={() => setOpen((curr) => !curr)}
-				>
+
+				<Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen((curr) => !curr)}>
 					{open ? 'Amagar SEO' : 'Revisar SEO'}
-				</button>
-			</div>
+					{open ? <ChevronUp className="size-3.5" aria-hidden="true" /> : <ChevronDown className="size-3.5" aria-hidden="true" />}
+				</Button>
+			</CardHeader>
 
 			{open && (
-				<div className="stack-md">
-					<p className="field-hint">{report.indexNote}</p>
+				<CardContent className="space-y-4 pt-0">
+					<p className="text-xs text-muted-foreground m-0">{report.indexNote}</p>
 
-					<div className="admin-toolbar" style={{ marginBottom: 0 }}>
-						<div className="admin-pills" role="group" aria-label="Idioma SEO">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<SegmentedControl aria-label="Idioma SEO">
 							{(['ca', 'es', 'en'] as const).map((code) => {
 								const count = report.byLocale[code].issues.filter((i) => i.severity !== 'hint').length;
 								return (
-									<button
-										key={code}
-										type="button"
-										className="pill-btn"
-										aria-pressed={locale === code}
-										onClick={() => setLocale(code)}
-									>
+									<SegmentedOption key={code} active={locale === code} onClick={() => setLocale(code)}>
 										{code.toUpperCase()} {count > 0 ? `(${count})` : ''}
-									</button>
+									</SegmentedOption>
 								);
 							})}
-						</div>
-						<div className="admin-pills" role="group" aria-label="Vista SERP">
-							<button
-								type="button"
-								className="pill-btn"
-								aria-pressed={serpViewport === 'desktop'}
-								onClick={() => setSerpViewport('desktop')}
-							>
+						</SegmentedControl>
+						<SegmentedControl aria-label="Vista SERP">
+							<SegmentedOption active={serpViewport === 'desktop'} onClick={() => setSerpViewport('desktop')}>
 								Google Desktop
-							</button>
-							<button
-								type="button"
-								className="pill-btn"
-								aria-pressed={serpViewport === 'mobile'}
-								onClick={() => setSerpViewport('mobile')}
-							>
+							</SegmentedOption>
+							<SegmentedOption active={serpViewport === 'mobile'} onClick={() => setSerpViewport('mobile')}>
 								Mòbil
-							</button>
-						</div>
+							</SegmentedOption>
+						</SegmentedControl>
 					</div>
 
 					<div className="seo-serp-box" data-viewport={serpViewport}>
 						<div className="seo-serp-url">{summary.url}</div>
 						<div className="seo-serp-title">{summary.fullTitle}</div>
 						<div className="seo-serp-desc">{summary.description}</div>
-						<div className="seo-serp-metrics">
+						<div className="seo-serp-metrics tabular-nums">
 							<span>Títol: {summary.titlePixels} / 580 px</span>
 							<span>Meta: {summary.descPixels} / {serpViewport === 'mobile' ? '680' : '920'} px</span>
 						</div>
@@ -123,7 +109,7 @@ export function SeoAuditPanel({
 
 					<div className="seo-og-card">
 						<div className="seo-og-stage">
-							{ogSrc ? <img src={ogSrc} alt="" /> : <span className="field-hint">Sense imatge OG</span>}
+							{ogSrc ? <img src={ogSrc} alt="" /> : <span className="text-xs text-muted-foreground">Sense imatge OG</span>}
 						</div>
 						<div className="seo-og-meta">
 							<span className="seo-og-domain">nautilusceramica.com · Open Graph 1200×630</span>
@@ -133,48 +119,40 @@ export function SeoAuditPanel({
 					</div>
 
 					{visibleIssues.length === 0 ? (
-						<p className="status-banner" data-tone="ok">
+						<Alert tone="ok">
 							Cap incidència detectada en {locale.toUpperCase()} (títol, meta, hreflang i JSON-LD vàlids).
-						</p>
+						</Alert>
 					) : (
-						<ul className="seo-issue-list">
+						<ul className="space-y-1.5 m-0 p-0 list-none">
 							{visibleIssues.map((issue) => (
-								<li key={issue.id} className="seo-issue-item">
-									<span className="tag" data-tone={SEVERITY_TONE[issue.severity]}>
-										{SEVERITY_LABEL[issue.severity]}
-									</span>
-									<span className="seo-issue-msg">{issue.message}</span>
+								<li
+									key={issue.id}
+									className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border bg-background/70 px-3 py-2 text-xs"
+								>
+									<Badge variant={SEVERITY_BADGE[issue.severity]}>{SEVERITY_LABEL[issue.severity]}</Badge>
+									<span className="text-foreground">{issue.message}</span>
 									{issue.fieldKey && onFocusField && (
-										<button
-											type="button"
-											className="btn btn-quiet seo-jump-btn"
-											onClick={() => onFocusField(issue.fieldKey!)}
-										>
+										<Button variant="ghost" size="xs" onClick={() => onFocusField(issue.fieldKey!)}>
 											Anar-hi
-										</button>
+											<ArrowRight className="size-3" aria-hidden="true" />
+										</Button>
 									)}
 								</li>
 							))}
 						</ul>
 					)}
 
-					<div>
-						<button
-							type="button"
-							className="btn btn-quiet"
-							aria-expanded={showJsonLd}
-							onClick={() => setShowJsonLd((curr) => !curr)}
-						>
+					<div className="space-y-2">
+						<Button variant="ghost" size="sm" aria-expanded={showJsonLd} onClick={() => setShowJsonLd((curr) => !curr)}>
+							<Code2 className="size-3.5" aria-hidden="true" />
 							{showJsonLd ? 'Amagar JSON-LD' : `Veure JSON-LD (${String(summary.structuredData?.['@type'] ?? 'Schema')})`}
-						</button>
+						</Button>
 						{showJsonLd && (
-							<pre className="seo-jsonld-pre">
-								{JSON.stringify(summary.structuredData, null, 2)}
-							</pre>
+							<pre className="seo-jsonld-pre">{JSON.stringify(summary.structuredData, null, 2)}</pre>
 						)}
 					</div>
-				</div>
+				</CardContent>
 			)}
-		</section>
+		</Card>
 	);
 }
