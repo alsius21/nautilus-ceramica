@@ -12,6 +12,7 @@ import {
 	type SiteSnapshot,
 } from '@/lib/content';
 import { resolveRoute, type Route } from '@/routes';
+import { getActiveTheme, subscribeToTheme, themeChangeEvent } from '@/theme';
 import { resolvePlaceholderDataUri } from './studio-templates';
 import '@/base.css';
 import '@/studio.css';
@@ -724,10 +725,30 @@ const previewSyncStore = (() => {
 	let currentSync: SyncState | null = null;
 	let pendingSync: SyncState | null = null;
 	let editingField: string | null = null;
+	let unsubscribeTheme: (() => void) | null = null;
 	const listeners = new Set<() => void>();
 
 	const notify = () => {
 		for (const listener of listeners) listener();
+	};
+
+	const applyDocumentFlags = (next: SyncState) => {
+		const root = document.documentElement;
+		if (root.dataset.theme !== next.theme) {
+			root.dataset.theme = next.theme;
+			window.dispatchEvent(new Event(themeChangeEvent));
+		}
+		if (next.mode === 'studio') {
+			root.dataset.studioMode = 'true';
+			if (next.isNewEntity) {
+				root.dataset.studioNewEntity = 'true';
+			} else {
+				delete root.dataset.studioNewEntity;
+			}
+		} else {
+			delete root.dataset.studioMode;
+			delete root.dataset.studioNewEntity;
+		}
 	};
 
 	const onMessage = (event: MessageEvent<unknown>) => {
@@ -753,7 +774,7 @@ const previewSyncStore = (() => {
 			hasZeroRealPhotos: Boolean(data.hasZeroRealPhotos),
 		};
 
-		document.documentElement.dataset.theme = next.theme;
+		applyDocumentFlags(next);
 
 		if (
 			editingField !== null &&
@@ -777,6 +798,13 @@ const previewSyncStore = (() => {
 		subscribe(listener: () => void) {
 			if (listeners.size === 0) {
 				window.addEventListener('message', onMessage);
+				unsubscribeTheme = subscribeToTheme(() => {
+					if (!currentSync || currentSync.mode !== 'studio') return;
+					const active = getActiveTheme();
+					if (active !== currentSync.theme) {
+						postParent({ type: 'NAUTILUS_STUDIO_THEME_CHANGE', theme: active });
+					}
+				});
 				postParent({ type: 'NAUTILUS_PREVIEW_READY' });
 			}
 			listeners.add(listener);
@@ -784,6 +812,8 @@ const previewSyncStore = (() => {
 				listeners.delete(listener);
 				if (listeners.size === 0) {
 					window.removeEventListener('message', onMessage);
+					unsubscribeTheme?.();
+					unsubscribeTheme = null;
 				}
 			};
 		},

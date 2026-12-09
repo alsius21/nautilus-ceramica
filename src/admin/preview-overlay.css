@@ -303,3 +303,12 @@
   border-color: #633f56;
   color: #633f56;
 }
+
+/* Leave breathing room below the footer so floating studio dock never hides page bottom */
+html[data-studio-mode='true'] .studio-page {
+  padding-bottom: 5.5rem;
+}
+
+html[data-studio-mode='true'][data-studio-new-entity='true'] .studio-page {
+  padding-bottom: 13.5rem;
+}

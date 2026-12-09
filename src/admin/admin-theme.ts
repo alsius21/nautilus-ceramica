@@ -32,8 +32,11 @@ export function useAdminTheme(): AdminTheme {
 	return useSyncExternalStore(subscribeTheme, getThemeSnapshot, () => 'light');
 }
 
-export function toggleAdminTheme(): void {
-	currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+export function setAdminTheme(next: AdminTheme): void {
+	if (currentTheme === next && typeof document !== 'undefined' && document.documentElement.dataset.theme === next) {
+		return;
+	}
+	currentTheme = next;
 	if (typeof document !== 'undefined') {
 		document.documentElement.dataset.theme = currentTheme;
 	}
@@ -41,4 +44,8 @@ export function toggleAdminTheme(): void {
 		window.localStorage.setItem(THEME_KEY, currentTheme);
 	} catch { /* ignore */ }
 	for (const listener of listeners) listener();
+}
+
+export function toggleAdminTheme(): void {
+	setAdminTheme(currentTheme === 'dark' ? 'light' : 'dark');
 }

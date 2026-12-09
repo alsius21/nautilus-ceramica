@@ -9,6 +9,8 @@ export type StudioBridgeHandlers = {
 	onSelectEntity: (entityType: 'work' | 'exhibition', id: string) => void;
 	onAddEntity: (entityType: 'work' | 'exhibition', fromRoute?: string) => void;
 	onAction: (action: string) => void;
+	onThemeChange?: (theme: 'light' | 'dark') => void;
+	onEscapeCloseTools?: () => void;
 };
 
 export function useStudioPreviewBridge({
@@ -33,18 +35,20 @@ export function useStudioPreviewBridge({
 	};
 }) {
 	const [iframeReady, setIframeReady] = useState(false);
-	const [stageWidth, setStageWidth] = useState(1280);
+	const [stageSize, setStageSize] = useState({ width: 1280, height: 800 });
 	const handlersRef = useRef(handlers);
 	handlersRef.current = handlers;
 
 	const stageRef = useCallback((el: HTMLDivElement | null) => {
 		if (!el) return;
 
-		const updateWidth = () => {
-			if (el.clientWidth > 0) setStageWidth(el.clientWidth);
+		const updateSize = () => {
+			if (el.clientWidth > 0 && el.clientHeight > 0) {
+				setStageSize({ width: el.clientWidth, height: el.clientHeight });
+			}
 		};
-		updateWidth();
-		const obs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateWidth) : null;
+		updateSize();
+		const obs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateSize) : null;
 		obs?.observe(el);
 
 		const onMessage = (event: MessageEvent<unknown>) => {
@@ -59,6 +63,10 @@ export function useStudioPreviewBridge({
 			}
 			if (msg.type === 'NAUTILUS_PREVIEW_NAVIGATE' && typeof msg.pathname === 'string') {
 				h.onNavigate(msg.pathname);
+				return;
+			}
+			if (msg.type === 'NAUTILUS_STUDIO_THEME_CHANGE' && (msg.theme === 'light' || msg.theme === 'dark')) {
+				h.onThemeChange?.(msg.theme);
 				return;
 			}
 			if (msg.type === 'NAUTILUS_STUDIO_TEXT_CHANGE' && typeof msg.field === 'string' && typeof msg.value === 'string') {
@@ -90,10 +98,20 @@ export function useStudioPreviewBridge({
 			}
 		};
 
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape') return;
+			if (document.querySelector('dialog[open]')) return;
+			const tag = (event.target as HTMLElement | null)?.tagName;
+			if (tag === 'SELECT') return;
+			handlersRef.current.onEscapeCloseTools?.();
+		};
+
 		window.addEventListener('message', onMessage);
+		window.addEventListener('keydown', onKeyDown);
 		return () => {
 			obs?.disconnect();
 			window.removeEventListener('message', onMessage);
+			window.removeEventListener('keydown', onKeyDown);
 		};
 	}, []);
 
@@ -147,7 +165,7 @@ export function useStudioPreviewBridge({
 	return {
 		iframeRef,
 		stageRef,
-		stageWidth,
+		stageSize,
 		markIframeLoaded: () => setIframeReady(true),
 	};
 }

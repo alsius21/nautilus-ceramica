@@ -23,27 +23,32 @@ import {
 } from './studio-templates';
 import {
 	buildStudioPreviewData,
+	computeHasDirtyOrDraft,
+	computeStudioFrameMetrics,
 	computeStudioSeoReport,
 	pageKeyFromRoute,
-	pagePathForSection,
-	VIEWPORT_DIMS,
+	resolveLocaleSwitchPath,
+	studioStatusHint,
 	type BackofficeTab,
 } from './features/studio/studio-helpers';
 import { initialStudioUiState, studioUiReducer } from './features/studio/studio-reducer';
 import { StudioDetailsDrawer } from './features/studio/studio-details-drawer';
+import { StudioDock } from './features/studio/studio-dock';
+import { StudioExtraToolbar } from './features/studio/studio-extra-toolbar';
+import { StudioFloatingStatus } from './features/studio/studio-floating-status';
 import { StudioPhotoModal } from './features/studio/studio-photo-modal';
 import { StudioPopovers } from './features/studio/studio-popovers';
 import { StudioSelectionBar } from './features/studio/studio-selection-bar';
 import { StudioTemplateRibbon } from './features/studio/studio-template-ribbon';
-import { StudioTopbar } from './features/studio/studio-topbar';
 import { useStudioDrafts } from './features/studio/use-studio-drafts';
 import { useStudioPreviewBridge } from './features/studio/use-studio-preview-bridge';
-import { Alert } from './ui/alert';
+import { cn } from './ui/utils';
 import './studio-editor.css';
 
 export function StudioEditor({
 	theme,
 	onToggleTheme,
+	onSetTheme,
 	publicSiteOrigin,
 	failedEmails,
 	canLogout,
@@ -52,6 +57,7 @@ export function StudioEditor({
 }: {
 	theme: 'light' | 'dark';
 	onToggleTheme: () => void;
+	onSetTheme: (theme: 'light' | 'dark') => void;
 	publicSiteOrigin: string;
 	failedEmails: number;
 	canLogout: boolean;
@@ -138,49 +144,33 @@ export function StudioEditor({
 		return false;
 	}, [activeWork, activeExhibition, drafts.photosByKey]);
 
-	const activeHasDirtyOrDraft = useMemo(() => {
-		if (activeWork) {
-			return (
-				activeWork.id === NEW_WORK_TEMP_ID ||
-				Boolean(drafts.workDrafts[activeWork.id]) ||
-				Boolean(drafts.photosByKey[`work:${activeWork.id}`]) ||
-				(activeWork.status ?? 'published') !== 'published'
-			);
-		}
-		if (activeExhibition) {
-			return (
-				isNewExhibition ||
-				Boolean(drafts.exhibitionDrafts[activeExhibition.slug]) ||
-				Boolean(drafts.photosByKey[`exhibition:${activeExhibition.slug}`]) ||
-				(activeExhibition.status ?? 'published') !== 'published'
-			);
-		}
-		if (activePageKey) {
-			return Boolean(drafts.pageDraftOverrides[activePageKey]) || Boolean(pagesMap[activePageKey]?.draft);
-		}
-		return false;
-	}, [activeWork, activeExhibition, isNewExhibition, drafts.workDrafts, drafts.exhibitionDrafts, drafts.photosByKey, activePageKey, drafts.pageDraftOverrides, pagesMap]);
+	const activeHasDirtyOrDraft = useMemo(
+		() =>
+			computeHasDirtyOrDraft({
+				activeWork,
+				activeExhibition,
+				isNewExhibition,
+				newWorkTempId: NEW_WORK_TEMP_ID,
+				workDrafts: drafts.workDrafts,
+				exhibitionDrafts: drafts.exhibitionDrafts,
+				photosByKey: drafts.photosByKey,
+				activePageKey,
+				pageDraftOverrides: drafts.pageDraftOverrides,
+				pagesMap,
+			}),
+		[activeWork, activeExhibition, isNewExhibition, drafts.workDrafts, drafts.exhibitionDrafts, drafts.photosByKey, activePageKey, drafts.pageDraftOverrides, pagesMap],
+	);
 
 	const switchLocale = useCallback(
 		(nextLocale: Locale) => {
 			setLocale(nextLocale);
-			if (activeWork) {
-				const seg =
-					activeRoute.kind === 'shopWork'
-						? `/${t(nextLocale, 'shop.path')}/${t(nextLocale, 'shop.article.path')}/${getSlug(activeWork, nextLocale)}`
-						: `/${t(nextLocale, 'gallery.path')}/${getSlug(activeWork, nextLocale)}`;
-				setActivePath(localeUrl(nextLocale, seg));
-				return;
-			}
-			if (activeExhibition) {
-				setActivePath(localeUrl(nextLocale, `/${t(nextLocale, 'exhibitions.path')}/${activeExhibition.slug}`));
-				return;
-			}
-			const kind = activeRoute.kind === 'notfound' ? 'home' : activeRoute.kind;
 			setActivePath(
-				kind === 'home' || kind === 'gallery' || kind === 'shop' || kind === 'exhibitions' || kind === 'about' || kind === 'legal' || kind === 'cookies'
-					? pagePathForSection(kind, nextLocale)
-					: localeUrl(nextLocale, '/'),
+				resolveLocaleSwitchPath({
+					nextLocale,
+					activeWork,
+					activeExhibition,
+					activeRouteKind: activeRoute.kind,
+				}),
 			);
 		},
 		[activeWork, activeExhibition, activeRoute.kind],
@@ -232,7 +222,7 @@ export function StudioEditor({
 		[drafts, locale],
 	);
 
-	const { iframeRef, stageRef, stageWidth, markIframeLoaded } = useStudioPreviewBridge({
+	const { iframeRef, stageRef, stageSize, markIframeLoaded } = useStudioPreviewBridge({
 		handlers: {
 			onNavigate: (pathname) => {
 				dispatch({ type: 'NAVIGATE_SECTION' });
@@ -252,6 +242,8 @@ export function StudioEditor({
 					dispatch({ type: 'OPEN_OVERLAY', overlay: { kind: 'popover', panel } });
 				}
 			},
+			onThemeChange: onSetTheme,
+			onEscapeCloseTools: () => dispatch({ type: 'CLOSE_TOOLS' }),
 		},
 		syncInput: {
 			snapshot: previewSnapshot,
@@ -307,11 +299,7 @@ export function StudioEditor({
 	const selectedWork = ui.selectedEntity?.entityType === 'work' ? drafts.works.find((w) => w.id === ui.selectedEntity!.id) ?? null : null;
 	const selectedExhibition = ui.selectedEntity?.entityType === 'exhibition' ? drafts.exhibitions.find((e) => e.slug === ui.selectedEntity!.id) ?? null : null;
 	const isCollectionRoute = activeRoute.kind === 'gallery' || activeRoute.kind === 'shop' || activeRoute.kind === 'exhibitions';
-
-	const dims = VIEWPORT_DIMS[ui.viewport];
-	const scale = ui.viewport === 'desktop' ? Math.min(1, Math.max(0.24, (stageWidth - 16) / dims.width)) : Math.min(1, Math.max(0.4, (stageWidth - 16) / dims.width));
-	const scaledW = Math.round(dims.width * scale);
-	const scaledH = Math.round(dims.height * scale);
+	const frame = computeStudioFrameMetrics(ui.viewport, stageSize);
 
 	const activePhotoKey = activeWork ? `work:${activeWork.id}` : activeExhibition ? `exhibition:${activeExhibition.slug}` : null;
 	const activePhotos = useMemo(
@@ -347,51 +335,60 @@ export function StudioEditor({
 	);
 
 	const queryLoadError = worksQuery.error ?? exhibitionsQuery.error ?? pagesQuery.error ?? redirectsQuery.error;
+	const studioHint = studioStatusHint({ loading, reorderMode, editMode, isCollectionRoute });
 
 	return (
-		<div className="studio-editor-shell">
-			<StudioTopbar
-				theme={theme}
-				onToggleTheme={onToggleTheme}
-				publicSiteOrigin={publicSiteOrigin}
-				failedEmails={failedEmails}
-				canLogout={canLogout}
-				onOpenBackoffice={onOpenBackoffice}
-				onLogout={onLogout}
-				locale={locale}
-				activeRoute={activeRoute}
-				activeWork={activeWork}
-				isCollectionRoute={isCollectionRoute}
-				activePageKey={activePageKey}
-				hasServerPageDraft={Boolean(activePageKey && pagesMap[activePageKey]?.draft)}
-				activeHasDirtyOrDraft={activeHasDirtyOrDraft}
-				saving={saving}
-				canvasMode={ui.canvasMode}
-				showHidden={ui.showHidden}
-				viewport={ui.viewport}
-				overlay={ui.overlay}
-				dispatch={dispatch}
-				onNavigatePath={setActivePath}
-				onSwitchLocale={switchLocale}
-				onAddEntity={handleAddEntity}
-				onDiscardDraft={() => void handleDiscardDraft()}
-				onSaveOrPublish={(status) => void handleSaveOrPublish(status)}
+		<div className="fixed inset-0 w-screen h-dvh overflow-hidden bg-background text-foreground">
+			<div
+				ref={stageRef}
+				className={cn(
+					'w-full h-full overflow-hidden',
+					frame.isDevicePreview && 'grid place-items-center bg-muted px-4 pt-14 pb-24',
+				)}
+			>
+				<div
+					className={cn(
+						'overflow-hidden',
+						frame.isDevicePreview
+							? 'rounded-xl border border-border bg-[#eee9e1] shadow-2xl'
+							: 'w-full h-full border-0 rounded-none bg-[#eee9e1]',
+					)}
+					style={frame.isDevicePreview ? { width: frame.scaledW, height: frame.scaledH } : undefined}
+				>
+					<iframe
+						ref={iframeRef}
+						src="/preview.html"
+						title="Editor visual en directe de la pàgina"
+						className="studio-canvas-iframe"
+						onLoad={markIframeLoaded}
+						style={
+							frame.isDevicePreview
+								? { width: frame.deviceW, height: frame.deviceH, transform: `scale(${frame.scale})` }
+								: { width: '100%', height: '100%', transform: 'none' }
+						}
+					/>
+				</div>
+			</div>
+
+			<StudioFloatingStatus
+				isDevicePreview={frame.isDevicePreview}
+				viewportLabel={frame.label}
+				onResetFullScreen={() => dispatch({ type: 'SET_VIEWPORT', viewport: 'full' })}
+				banner={banner}
+				loadErrorMessage={queryLoadError instanceof Error ? queryLoadError.message : null}
+				onDismissBanner={() => setBanner(null)}
 			/>
 
-			<div className="relative flex-1 mx-auto w-full max-w-[96rem] px-3 pt-3.5 pb-16 sm:px-6 grid gap-3 content-start">
-				{(banner || queryLoadError instanceof Error) && (
-					<Alert tone={banner ? banner.tone : 'error'}>
-						{banner ? banner.text : (queryLoadError instanceof Error ? queryLoadError.message : 'Error carregant les dades de l’estudi.')}
-					</Alert>
-				)}
-
-				{activeWork && activeWork.id === NEW_WORK_TEMP_ID && (
+			<div className="pointer-events-none fixed bottom-3 inset-x-0 z-30 flex flex-col items-center gap-2 px-3">
+				{!ui.dockCollapsed && activeWork && activeWork.id === NEW_WORK_TEMP_ID && (
 					<StudioTemplateRibbon
 						activeWork={activeWork}
 						activeTemplate={ui.activeTemplate}
 						activePhotosCount={activePhotos.length}
 						activeRoute={activeRoute}
 						locale={locale}
+						collapsed={ui.templateCollapsed}
+						onToggleCollapsed={() => dispatch({ type: 'TOGGLE_TEMPLATE_COLLAPSED' })}
 						onChangeTemplate={(template) => dispatch({ type: 'SET_TEMPLATE', template })}
 						onPatchWork={patchCurrentWork}
 						onOpenPhotos={() => dispatch({ type: 'OPEN_OVERLAY', overlay: { kind: 'photos' } })}
@@ -399,66 +396,80 @@ export function StudioEditor({
 					/>
 				)}
 
-				<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-					<code className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-foreground">{activePath}</code>
-					<span>
-						{loading
-							? 'Carregant contingut…'
-							: reorderMode
-								? 'Arrossega qualsevol targeta o fes servir les fletxes ← → per reordenar'
-								: editMode
-									? isCollectionRoute
-										? 'Clica una peça per amagar/mostrar o destaca-la · Doble clic per obrir-la · Arrossega per reordenar'
-										: 'Clica directament sobre qualsevol text per editar-lo · Prem Desar esborrany o Publicar'
-									: 'Navega pel web o prem «Editar» per escriure directament sobre la pàgina'}
-					</span>
-				</div>
+				{!ui.dockCollapsed && (
+					<StudioSelectionBar
+						selectedWork={selectedWork}
+						selectedExhibition={selectedExhibition}
+						locale={locale}
+						activeRoute={activeRoute}
+						onOpenEntity={(path) => {
+							setActivePath(path);
+							dispatch({ type: 'CLEAR_SELECTION' });
+						}}
+						onToggleWorkStatus={async (work, nextStatus) => {
+							const updated = await setWorkStatusMutation.mutateAsync({ id: work.id, status: nextStatus });
+							setBanner({
+								text: nextStatus === 'archived' ? `«${updated.title.ca}» amagada del web públic.` : `«${updated.title.ca}» publicada i visible.`,
+								tone: 'ok',
+							});
+						}}
+						onToggleWorkShop={async (work) => {
+							const updated = await patchWorkShopMutation.mutateAsync({ id: work.id, patch: { available: !work.shop.available } });
+							setBanner({ text: updated.shop.available ? 'Peça activada a la botiga.' : 'Peça treta de la botiga.', tone: 'ok' });
+						}}
+						onChangeWorkFeatured={async (work, slot) => {
+							const updated = await saveWorkMutation.mutateAsync({ isEdit: true, id: work.id, payload: { ...work, featuredSlot: slot } });
+							setBanner({ text: updated.featuredSlot ? `«${updated.title.ca}» destacada a portada.` : 'Tret de portada.', tone: 'ok' });
+						}}
+						onToggleExhibitionStatus={async (exhibition, nextStatus) => {
+							const updated = await setExhibitionStatusMutation.mutateAsync({ slug: exhibition.slug, status: nextStatus });
+							setBanner({
+								text: nextStatus === 'archived' ? `Exposició «${updated.title.ca}» amagada.` : `Exposició «${updated.title.ca}» publicada.`,
+								tone: 'ok',
+							});
+						}}
+						onClose={() => dispatch({ type: 'CLEAR_SELECTION' })}
+					/>
+				)}
 
-				<div className="studio-canvas-stage" ref={stageRef}>
-					<div className="studio-canvas-frame" style={{ width: scaledW, height: scaledH }}>
-						<iframe
-							ref={iframeRef}
-							src="/preview.html"
-							title="Editor visual en directe de la pàgina"
-							className="studio-canvas-iframe"
-							onLoad={markIframeLoaded}
-							style={{ width: dims.width, height: dims.height, transform: `scale(${scale})` }}
-						/>
-					</div>
-				</div>
+				{!ui.dockCollapsed && ui.toolsOpen && (
+					<StudioExtraToolbar
+						activePath={activePath}
+						studioHint={studioHint}
+						theme={theme}
+						onToggleTheme={onToggleTheme}
+						publicSiteOrigin={publicSiteOrigin}
+						canLogout={canLogout}
+						onLogout={onLogout}
+						locale={locale}
+						activeRoute={activeRoute}
+						activeWork={activeWork}
+						isCollectionRoute={isCollectionRoute}
+						showHidden={ui.showHidden}
+						viewport={ui.viewport}
+						dispatch={dispatch}
+						onNavigatePath={setActivePath}
+						onSwitchLocale={switchLocale}
+					/>
+				)}
 
-				<StudioSelectionBar
-					selectedWork={selectedWork}
-					selectedExhibition={selectedExhibition}
-					locale={locale}
+				<StudioDock
+					dockCollapsed={ui.dockCollapsed}
+					failedEmails={failedEmails}
+					onOpenBackoffice={onOpenBackoffice}
 					activeRoute={activeRoute}
-					onOpenEntity={(path) => {
-						setActivePath(path);
-						dispatch({ type: 'CLEAR_SELECTION' });
-					}}
-					onToggleWorkStatus={async (work, nextStatus) => {
-						const updated = await setWorkStatusMutation.mutateAsync({ id: work.id, status: nextStatus });
-						setBanner({
-							text: nextStatus === 'archived' ? `«${updated.title.ca}» amagada del web públic.` : `«${updated.title.ca}» publicada i visible.`,
-							tone: 'ok',
-						});
-					}}
-					onToggleWorkShop={async (work) => {
-						const updated = await patchWorkShopMutation.mutateAsync({ id: work.id, patch: { available: !work.shop.available } });
-						setBanner({ text: updated.shop.available ? 'Peça activada a la botiga.' : 'Peça treta de la botiga.', tone: 'ok' });
-					}}
-					onChangeWorkFeatured={async (work, slot) => {
-						const updated = await saveWorkMutation.mutateAsync({ isEdit: true, id: work.id, payload: { ...work, featuredSlot: slot } });
-						setBanner({ text: updated.featuredSlot ? `«${updated.title.ca}» destacada a portada.` : 'Tret de portada.', tone: 'ok' });
-					}}
-					onToggleExhibitionStatus={async (exhibition, nextStatus) => {
-						const updated = await setExhibitionStatusMutation.mutateAsync({ slug: exhibition.slug, status: nextStatus });
-						setBanner({
-							text: nextStatus === 'archived' ? `Exposició «${updated.title.ca}» amagada.` : `Exposició «${updated.title.ca}» publicada.`,
-							tone: 'ok',
-						});
-					}}
-					onClose={() => dispatch({ type: 'CLEAR_SELECTION' })}
+					isCollectionRoute={isCollectionRoute}
+					activePageKey={activePageKey}
+					hasServerPageDraft={Boolean(activePageKey && pagesMap[activePageKey]?.draft)}
+					activeHasDirtyOrDraft={activeHasDirtyOrDraft}
+					saving={saving}
+					canvasMode={ui.canvasMode}
+					overlay={ui.overlay}
+					toolsOpen={ui.toolsOpen}
+					dispatch={dispatch}
+					onAddEntity={handleAddEntity}
+					onDiscardDraft={() => void handleDiscardDraft()}
+					onSaveOrPublish={(status) => void handleSaveOrPublish(status)}
 				/>
 			</div>
 
