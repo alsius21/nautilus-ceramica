@@ -1,6 +1,6 @@
 import type { WorkTemplateId } from '../../studio-templates';
 
-export type PreviewViewport = 'desktop' | 'tablet' | 'mobile';
+export type PreviewViewport = 'full' | 'tablet' | 'mobile';
 export type StudioCanvasMode = 'browse' | 'edit' | 'reorder';
 export type StudioOverlay =
 	| { kind: 'none' }
@@ -16,15 +16,21 @@ export type StudioUiState = {
 	selectedEntity: StudioSelection;
 	overlay: StudioOverlay;
 	activeTemplate: WorkTemplateId;
+	toolsOpen: boolean;
+	dockCollapsed: boolean;
+	templateCollapsed: boolean;
 };
 
 export const initialStudioUiState: StudioUiState = {
-	viewport: 'desktop',
+	viewport: 'full',
 	canvasMode: 'browse',
 	showHidden: true,
 	selectedEntity: null,
 	overlay: { kind: 'none' },
 	activeTemplate: 'gallery',
+	toolsOpen: false,
+	dockCollapsed: false,
+	templateCollapsed: false,
 };
 
 export type StudioUiAction =
@@ -38,6 +44,10 @@ export type StudioUiAction =
 	| { type: 'OPEN_OVERLAY'; overlay: Exclude<StudioOverlay, { kind: 'none' }> }
 	| { type: 'CLOSE_OVERLAY' }
 	| { type: 'TOGGLE_DETAILS' }
+	| { type: 'TOGGLE_TOOLS' }
+	| { type: 'CLOSE_TOOLS' }
+	| { type: 'SET_DOCK_COLLAPSED'; collapsed: boolean }
+	| { type: 'TOGGLE_TEMPLATE_COLLAPSED' }
 	| { type: 'NAVIGATE_SECTION' }
 	| { type: 'START_ADD_ENTITY'; template?: WorkTemplateId };
 
@@ -73,22 +83,36 @@ export function studioUiReducer(state: StudioUiState, action: StudioUiAction): S
 		case 'SET_TEMPLATE':
 			return { ...state, activeTemplate: action.template };
 		case 'SELECT_ENTITY':
-			return { ...state, selectedEntity: action.entity };
+			return { ...state, selectedEntity: action.entity, toolsOpen: false };
 		case 'CLEAR_SELECTION':
 			return { ...state, selectedEntity: null };
 		case 'OPEN_OVERLAY':
-			return { ...state, overlay: action.overlay };
+			return { ...state, overlay: action.overlay, toolsOpen: false };
 		case 'CLOSE_OVERLAY':
 			return { ...state, overlay: { kind: 'none' } };
 		case 'TOGGLE_DETAILS':
 			return {
 				...state,
+				toolsOpen: false,
 				overlay: state.overlay.kind === 'details' ? { kind: 'none' } : { kind: 'details' },
 			};
+		case 'TOGGLE_TOOLS':
+			return { ...state, toolsOpen: !state.toolsOpen };
+		case 'CLOSE_TOOLS':
+			return state.toolsOpen ? { ...state, toolsOpen: false } : state;
+		case 'SET_DOCK_COLLAPSED':
+			return {
+				...state,
+				dockCollapsed: action.collapsed,
+				toolsOpen: action.collapsed ? false : state.toolsOpen,
+			};
+		case 'TOGGLE_TEMPLATE_COLLAPSED':
+			return { ...state, templateCollapsed: !state.templateCollapsed };
 		case 'NAVIGATE_SECTION':
 			return {
 				...state,
 				selectedEntity: null,
+				toolsOpen: false,
 				overlay: state.overlay.kind === 'popover' ? { kind: 'none' } : state.overlay,
 			};
 		case 'START_ADD_ENTITY':
@@ -96,6 +120,9 @@ export function studioUiReducer(state: StudioUiState, action: StudioUiAction): S
 				...state,
 				selectedEntity: null,
 				overlay: { kind: 'none' },
+				toolsOpen: false,
+				dockCollapsed: false,
+				templateCollapsed: false,
 				canvasMode: 'edit',
 				activeTemplate: action.template ?? state.activeTemplate,
 			};

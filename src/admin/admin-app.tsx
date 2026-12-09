@@ -14,7 +14,7 @@ import {
 	Sun,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { toggleAdminTheme, useAdminTheme } from './admin-theme';
+import { setAdminTheme, toggleAdminTheme, useAdminTheme } from './admin-theme';
 import { ExhibitionsPanel } from './exhibitions-panel';
 import { InquiriesPanel } from './inquiries-panel';
 import { PagesPanel } from './pages-panel';
@@ -143,6 +143,7 @@ function AdminAppInner() {
 				<StudioEditor
 					theme={theme}
 					onToggleTheme={toggleAdminTheme}
+					onSetTheme={setAdminTheme}
 					publicSiteOrigin={session.publicSiteOrigin}
 					failedEmails={failedEmails}
 					canLogout={session.method === 'session'}

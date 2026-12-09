@@ -1,6 +1,7 @@
 import { t, type Locale } from '@/i18n';
 import {
 	defaultSnapshot,
+	getSlug,
 	type AboutContent,
 	type ContentImage,
 	type CookiesContent,
@@ -30,10 +31,10 @@ export type DraftPagesState = {
 	cookies: Record<Locale, CookiesContent>;
 };
 
-export const VIEWPORT_DIMS: Record<PreviewViewport, { label: string; width: number; height: number }> = {
-	mobile: { label: 'Mòbil 375', width: 375, height: 700 },
-	tablet: { label: 'Tauleta 768', width: 768, height: 840 },
-	desktop: { label: 'Escriptori', width: 1440, height: 880 },
+export const VIEWPORT_DIMS: Record<PreviewViewport, { label: string; width: number | null }> = {
+	full: { label: 'Pantalla sencera', width: null },
+	tablet: { label: 'Tauleta 768', width: 768 },
+	mobile: { label: 'Mòbil 375', width: 375 },
 };
 
 export const SHOP_STATUS_LABELS: Record<ShopStatus, string> = {
@@ -274,4 +275,114 @@ export function computeStudioSeoReport({
 		});
 	}
 	return null;
+}
+
+export function studioStatusHint({
+	loading,
+	reorderMode,
+	editMode,
+	isCollectionRoute,
+}: {
+	loading: boolean;
+	reorderMode: boolean;
+	editMode: boolean;
+	isCollectionRoute: boolean;
+}): string {
+	if (loading) return 'Carregant contingut…';
+	if (reorderMode) return 'Arrossega qualsevol targeta o fes servir les fletxes ← → per reordenar';
+	if (!editMode) return 'Navega pel web o prem «Editar» per escriure directament sobre la pàgina';
+	if (isCollectionRoute) return 'Clica una peça per amagar/mostrar o destacar-la · Doble clic per obrir-la · Arrossega per reordenar';
+	return 'Clica directament sobre qualsevol text per editar-lo · Prem Desar esborrany o Publicar';
+}
+
+export function computeStudioFrameMetrics(
+	viewport: PreviewViewport,
+	stageSize: { width: number; height: number },
+) {
+	const dims = VIEWPORT_DIMS[viewport];
+	const isDevicePreview = dims.width !== null;
+	const scale = isDevicePreview ? Math.min(1, Math.max(0.35, (stageSize.width - 32) / dims.width!)) : 1;
+	const deviceW = isDevicePreview ? dims.width! : stageSize.width;
+	const deviceH = isDevicePreview ? Math.max(420, Math.round((stageSize.height - 120) / scale)) : stageSize.height;
+	return {
+		label: dims.label,
+		isDevicePreview,
+		scale,
+		deviceW,
+		deviceH,
+		scaledW: Math.round(deviceW * scale),
+		scaledH: Math.round(deviceH * scale),
+	};
+}
+
+export function resolveLocaleSwitchPath({
+	nextLocale,
+	activeWork,
+	activeExhibition,
+	activeRouteKind,
+}: {
+	nextLocale: Locale;
+	activeWork: WorkContent | null;
+	activeExhibition: ExhibitionContent | null;
+	activeRouteKind: Route['kind'];
+}): string {
+	if (activeWork) {
+		const seg =
+			activeRouteKind === 'shopWork'
+				? `/${t(nextLocale, 'shop.path')}/${t(nextLocale, 'shop.article.path')}/${getSlug(activeWork, nextLocale)}`
+				: `/${t(nextLocale, 'gallery.path')}/${getSlug(activeWork, nextLocale)}`;
+		return localeUrl(nextLocale, seg);
+	}
+	if (activeExhibition) {
+		return localeUrl(nextLocale, `/${t(nextLocale, 'exhibitions.path')}/${activeExhibition.slug}`);
+	}
+	const kind = activeRouteKind === 'notfound' ? 'home' : activeRouteKind;
+	return kind === 'home' || kind === 'gallery' || kind === 'shop' || kind === 'exhibitions' || kind === 'about' || kind === 'legal' || kind === 'cookies'
+		? pagePathForSection(kind, nextLocale)
+		: localeUrl(nextLocale, '/');
+}
+
+export function computeHasDirtyOrDraft({
+	activeWork,
+	activeExhibition,
+	isNewExhibition,
+	newWorkTempId,
+	workDrafts,
+	exhibitionDrafts,
+	photosByKey,
+	activePageKey,
+	pageDraftOverrides,
+	pagesMap,
+}: {
+	activeWork: WorkContent | null;
+	activeExhibition: ExhibitionContent | null;
+	isNewExhibition: boolean;
+	newWorkTempId: string;
+	workDrafts: Record<string, WorkContent>;
+	exhibitionDrafts: Record<string, ExhibitionContent>;
+	photosByKey: Record<string, EditablePhoto[]>;
+	activePageKey: EditablePageKey | null;
+	pageDraftOverrides: Partial<Record<EditablePageKey, unknown>>;
+	pagesMap: EditorialPagesMap;
+}): boolean {
+	if (activeWork) {
+		return (
+			activeWork.id === newWorkTempId ||
+			Boolean(workDrafts[activeWork.id]) ||
+			Boolean(photosByKey[`work:${activeWork.id}`]) ||
+			(activeWork.status ?? 'published') !== 'published'
+		);
+	}
+	if (activeExhibition) {
+		return (
+			isNewExhibition ||
+			Boolean(exhibitionDrafts[activeExhibition.slug]) ||
+			Boolean(photosByKey[`exhibition:${activeExhibition.slug}`]) ||
+			(activeExhibition.status ?? 'published') !== 'published'
+		);
+	}
+	if (activePageKey) {
+		return Boolean(pageDraftOverrides[activePageKey]) || Boolean(pagesMap[activePageKey]?.draft);
+	}
+	return false;
 }

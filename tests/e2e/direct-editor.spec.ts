@@ -70,10 +70,14 @@ test('Direct Visual Studio Editor supports inline drafts/publish, reorder via ar
 	await page.getByLabel('Contrasenya').fill('nautilus-test-pass-2026');
 	await page.getByRole('button', { name: 'Entrar al taller' }).click();
 
-	// 1. Default landing is Editor visual directly on Portada
+	// 1. Default landing is full-screen Editor visual directly on Portada
 	await expect(page.getByText('Editor visual')).toBeVisible();
+	const iframeEl = page.locator('iframe[title="Editor visual en directe de la pàgina"]');
 	const frame = page.frameLocator('iframe[title="Editor visual en directe de la pàgina"]');
 	await expect(frame.locator('#studio-title')).toBeVisible();
+	const initialBox = await iframeEl.boundingBox();
+	expect(initialBox).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
+	expect(await iframeEl.evaluate((el) => getComputedStyle(el).transform)).toBe('none');
 
 	// Enter Edit mode and edit Home hero title directly on the page
 	await page.getByRole('button', { name: 'Editar' }).click();
@@ -99,8 +103,19 @@ test('Direct Visual Studio Editor supports inline drafts/publish, reorder via ar
 	const publicHomeAfter = await (await request.get(`${servers.publicOrigin}/`)).text();
 	expect(publicHomeAfter).toContain('Ceràmica Directa');
 
-	// 2. Navigate to Galeria -> test Mode reordenar buttons + Drag & drop + Hide/Show
-	await page.getByRole('button', { name: 'Galeria', exact: true }).click();
+	// 2. Open extra toolbar (Configuració) -> test device preview toggle -> navigate to Galeria
+	await page.getByRole('button', { name: 'Configuració' }).click();
+	const extraToolbar = page.getByRole('region', { name: 'Configuració i eines extres' });
+	await expect(extraToolbar).toBeVisible();
+	await extraToolbar.getByRole('button', { name: 'Mòbil 375' }).click();
+	const devicePill = page.getByRole('region', { name: 'Vista prèvia de dispositiu' });
+	await expect(devicePill).toBeVisible();
+	await devicePill.getByRole('button', { name: 'Tornar a pantalla sencera' }).click();
+	await expect(devicePill).toHaveCount(0);
+	const fullBoxAgain = await iframeEl.boundingBox();
+	expect(fullBoxAgain).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
+
+	await extraToolbar.getByRole('button', { name: 'Galeria', exact: true }).click();
 	await expect(frame.locator('#gallery-title')).toBeVisible();
 
 	const firstTitleBefore = await frame.locator('.studio-art-card h2').nth(0).innerText();
@@ -184,8 +199,9 @@ test('Direct Visual Studio Editor supports inline drafts/publish, reorder via ar
 	expect(pubShopHtml).toContain('Bol Directe E2E');
 	expect(pubShopHtml).toContain('88');
 
-	// 4. Exhibitions inline creation & publishing
-	await page.getByRole('button', { name: 'Exposicions', exact: true }).click();
+	// 4. Exhibitions inline creation & publishing (navigate via real full-screen site nav)
+	await frame.locator('.studio-nav').getByRole('link', { name: 'Exposicions' }).click();
+	await expect(page.getByRole('button', { name: '+ Afegir exposició' })).toBeVisible();
 	await page.getByRole('button', { name: '+ Afegir exposició' }).click();
 
 	const exVenue = frame.locator('.studio-archive-intro .studio-kicker[data-cms-editable="text"]');
@@ -215,7 +231,13 @@ test('Direct Visual Studio Editor supports inline drafts/publish, reorder via ar
 	expect(pubExHtml).toContain('Girona · Sala Nova');
 	expect(pubExHtml).toContain('Terra Viva E2E');
 
-	// 5. Switch cleanly to Backoffice and back, and verify zero horizontal overflow across viewports
+	// 5. Collapse/restore floating dock, switch cleanly to Backoffice and back, and verify full-screen + zero overflow across viewports
+	await page.getByRole('button', { name: 'Amagar barra d’eines' }).click();
+	const restoreBtn = page.getByRole('button', { name: 'Mostrar barra de l’editor visual' });
+	await expect(restoreBtn).toBeVisible();
+	await restoreBtn.click();
+	await expect(page.getByRole('navigation', { name: 'Barra de l’editor visual' })).toBeVisible();
+
 	await page.getByRole('button', { name: 'Backoffice' }).click();
 	await expect(page.getByRole('heading', { name: 'Obra i Botiga' })).toBeVisible();
 	await page.getByRole('button', { name: '← Editor visual' }).click();
@@ -225,6 +247,8 @@ test('Direct Visual Studio Editor supports inline drafts/publish, reorder via ar
 		await page.setViewportSize({ width, height: 844 });
 		const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 		expect(overflow, `StudioEditor horizontal overflow at width ${width}`).toBe(false);
+		const box = await iframeEl.boundingBox();
+		expect(box, `StudioEditor full-screen iframe box at width ${width}`).toEqual({ x: 0, y: 0, width, height: 844 });
 	}
 
 	expect(consoleErrors).toEqual([]);
@@ -254,7 +278,7 @@ test('StudioEditor native dialogs support Escape close, single-dialog modality, 
 	await expect(detailsBtn).toBeFocused();
 
 	// 2. Shop popover opens as native <dialog> and closes on Escape
-	await page.getByRole('button', { name: 'Botiga', exact: true }).click();
+	await frame.locator('.studio-nav').getByRole('link', { name: 'Botiga' }).click();
 	await expect(frame.locator('.studio-card a').first()).toBeVisible();
 	await frame.locator('.studio-card a').first().click();
 	await expect(frame.locator('.studio-piece-meta')).toBeVisible();

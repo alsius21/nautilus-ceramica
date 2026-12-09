@@ -40,7 +40,7 @@ export function StudioSelectionBar({
 		<div
 			role="region"
 			aria-label="Accions de l’element seleccionat"
-			className="sticky bottom-3.5 z-25 mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-accent/45 bg-card/95 px-4 py-2.5 shadow-xl backdrop-blur"
+			className="pointer-events-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-accent/45 bg-card/95 px-4 py-2.5 shadow-xl backdrop-blur-md"
 		>
 			<div className="flex items-center gap-2 text-sm min-w-0">
 				<strong className="truncate text-foreground">
