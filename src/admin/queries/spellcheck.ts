@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Locale } from '@/i18n';
 import {
@@ -7,7 +8,7 @@ import {
 	listDictionary,
 	type DictionaryTerm,
 	type SpellcheckMatch,
-} from '../api';
+} from '../lib/api';
 import { adminQueryKeys } from './client';
 
 export function useDictionaryQuery() {
@@ -90,4 +91,36 @@ export function useSpellcheckQuery(text: string, locale: Locale) {
 			}
 		},
 	});
+}
+
+export function useDictionary() {
+	const query = useDictionaryQuery();
+	const addMutation = useAddDictionaryTermMutation();
+	const deleteMutation = useDeleteDictionaryTermMutation();
+
+	const addTerm = useCallback(
+		async (term: string, locale: 'all' | Locale = 'all', notes = '') => {
+			await addMutation.mutateAsync({ term, locale, notes });
+		},
+		[addMutation],
+	);
+
+	const removeTerm = useCallback(
+		async (term: string) => {
+			await deleteMutation.mutateAsync(term);
+		},
+		[deleteMutation],
+	);
+
+	const refresh = useCallback(async () => {
+		await query.refetch();
+	}, [query]);
+
+	return {
+		terms: query.data ?? [],
+		loading: query.isLoading,
+		addTerm,
+		removeTerm,
+		refresh,
+	};
 }

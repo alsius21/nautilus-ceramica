@@ -4,31 +4,32 @@ import { ArrowLeft } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import type { ContentLifecycleStatus, ExhibitionContent, SiteSnapshot } from '@/lib/content';
 import type { Locale } from '@/i18n';
-import { ControlledSpellcheckField } from '../../forms/controlled-spellcheck-field';
+import { focusFieldByKey } from '../../lib/dom';
+import { slugifyClient } from '../../lib/slug';
+import { useAdminSnapshot } from '../../lib/use-admin-snapshot';
+import { useWorkspaceViewMode } from '../../lib/use-workspace-view-mode';
+import { adminQueryKeys } from '../../queries/client';
+import { useSaveExhibitionMutation } from '../../queries/cms';
+import { firstFormErrorMessage, valibotResolver } from '../../shared/forms/valibot-resolver';
+import { fromContentImages, ImageManager, type EditablePhoto } from '../../shared/media/image-manager';
+import { LivePreviewPane, type PreviewRouteOption } from '../../shared/preview/live-preview-pane';
+import { RevisionHistory } from '../../shared/revision-history';
+import { analyzeExhibitionSeo, toAuditImages } from '../../shared/seo/seo-analyzer';
+import { SeoAuditPanel } from '../../shared/seo/seo-audit-panel';
+import { ControlledSpellcheckField } from '../../shared/spellcheck/controlled-spellcheck-field';
 import {
 	buildExhibitionDraftPreview,
 	buildExhibitionPayload,
 	exhibitionFormSchema,
 	exhibitionToFormValues,
 	type ExhibitionFormValues,
-} from '../../forms/exhibition-schema';
-import { firstFormErrorMessage, valibotResolver } from '../../forms/valibot-resolver';
-import { fromContentImages, ImageManager, type EditablePhoto } from '../../image-manager';
-import { LivePreviewPane, type PreviewRouteOption } from '../../live-preview-pane';
-import { slugifyClient } from '../../media-processor';
-import { adminQueryKeys } from '../../queries/client';
-import { useSaveExhibitionMutation } from '../../queries/cms';
-import { RevisionHistory } from '../../revision-list';
-import { analyzeExhibitionSeo, toAuditImages } from '../../seo-analyzer';
-import { SeoAuditPanel } from '../../seo-audit-panel';
+} from './exhibition-schema';
 import { Alert } from '../../ui/alert';
 import { Button } from '../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../ui/card';
 import { Input } from '../../ui/input';
 import { Label } from '../../ui/label';
 import { ViewModeSwitch } from '../../ui/view-mode-switch';
-import { useAdminSnapshot, useWorkspaceViewMode } from '../../use-admin-snapshot';
-import { focusFieldByKey } from '../works/constants';
 
 export function ExhibitionForm({
 	exhibition,

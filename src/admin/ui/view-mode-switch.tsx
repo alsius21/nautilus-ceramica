@@ -1,6 +1,6 @@
 import React from 'react';
 import { Columns2, Eye, FileEdit } from 'lucide-react';
-import type { WorkspaceViewMode } from '../use-admin-snapshot';
+import type { WorkspaceViewMode } from '../lib/use-workspace-view-mode';
 import { SegmentedControl, SegmentedOption } from './segmented-control';
 
 export function ViewModeSwitch({

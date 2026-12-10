@@ -383,4 +383,10 @@
     overflow-x: auto;
     max-height: 16rem;
   }
+
+  .studio-canvas-iframe {
+    display: block;
+    border: 0;
+    transform-origin: top left;
+  }
 }

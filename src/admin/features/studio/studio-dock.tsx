@@ -14,7 +14,8 @@ import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
 import { Separator } from '../../ui/separator';
 import { cn } from '../../ui/utils';
-import type { BackofficeTab, EditablePageKey } from './studio-helpers';
+import type { BackofficeTab } from '../../lib/constants';
+import type { EditablePageKey } from './studio-helpers';
 import type { StudioCanvasMode, StudioOverlay, StudioUiAction } from './studio-reducer';
 
 export function StudioDock({

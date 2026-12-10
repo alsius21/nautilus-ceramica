@@ -30,7 +30,7 @@ import {
 	type AdminPageKey,
 	type InquiryRecord,
 	type SlugRedirectEntry,
-} from '../api';
+} from '../lib/api';
 import { adminQueryKeys } from './client';
 
 export function useSessionQuery() {

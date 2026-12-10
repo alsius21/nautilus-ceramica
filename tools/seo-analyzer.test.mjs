@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { measureSerpPixels, parseHeadForAudit, runSeoAudit } from '../src/admin/seo-rules.ts';
+import { measureSerpPixels, parseHeadForAudit, runSeoAudit } from '../src/admin/shared/seo/seo-rules.ts';
 import * as ssrBundle from '../workers/site/generated/ssr-bundle.mjs';
 
 function buildHead(pathname, snapshot, expectedSchemaType, overrides = {}) {

@@ -8,21 +8,21 @@ import {
 	type ExhibitionContent,
 	type HomeContent,
 	type LegalContent,
-	type ShopStatus,
 	type SiteSnapshot,
 	type WorkContent,
 } from '@/lib/content';
 import { localeUrl, resolveRoute, type Route } from '@/routes';
-import type { AdminPageKey, EditorialPagesMap, SlugRedirectEntry } from '../../api';
-import type { EditablePhoto } from '../../image-manager';
-import { slugifyClient } from '../../media-processor';
-import type { PreviewExhibitionMeta, PreviewWorkMeta } from '../../preview-entry';
-import { analyzeEditorialPageSeo, analyzeExhibitionSeo, analyzeWorkSeo, toAuditImages } from '../../seo-analyzer';
-import type { SeoAuditReport } from '../../seo-rules';
-import { makePlaceholderDraftImage } from '../../studio-templates';
+import type { AdminPageKey, EditorialPagesMap, SlugRedirectEntry } from '../../lib/api';
+import type { BackofficeTab } from '../../lib/constants';
+import { slugifyClient } from '../../lib/slug';
+import type { EditablePhoto } from '../../shared/media/image-manager';
+import type { PreviewExhibitionMeta, PreviewWorkMeta } from '../../shared/preview/preview-types';
+import { analyzeEditorialPageSeo, analyzeExhibitionSeo, analyzeWorkSeo, toAuditImages } from '../../shared/seo/seo-analyzer';
+import type { SeoAuditReport } from '../../shared/seo/seo-rules';
+import { makePlaceholderDraftImage } from './studio-templates';
 import type { PreviewViewport } from './studio-reducer';
 
-export type BackofficeTab = 'works' | 'exhibitions' | 'pages' | 'inquiries';
+export type { BackofficeTab };
 export type EditablePageKey = Exclude<AdminPageKey, 'studio'>;
 export type DraftPagesState = {
 	home: Record<Locale, HomeContent>;
@@ -36,18 +36,6 @@ export const VIEWPORT_DIMS: Record<PreviewViewport, { label: string; width: numb
 	tablet: { label: 'Tauleta 768', width: 768 },
 	mobile: { label: 'Mòbil 375', width: 375 },
 };
-
-export const SHOP_STATUS_LABELS: Record<ShopStatus, string> = {
-	available: 'Disponible',
-	reserved: 'Reservada',
-	sold: 'Venuda',
-	made_to_order: 'Fet per encàrrec',
-	inquiry: 'A consultar',
-};
-
-export function cloneValue<T>(v: T): T {
-	return JSON.parse(JSON.stringify(v)) as T;
-}
 
 export function pageKeyFromRoute(kind: Route['kind']): EditablePageKey | null {
 	if (kind === 'home' || kind === 'gallery' || kind === 'shop' || kind === 'exhibitions') return 'home';

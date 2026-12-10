@@ -26,4 +26,5 @@ export const adminQueryKeys = {
 	failedInquiries: () => ['admin', 'inquiries', 'failed'] as const,
 	dictionary: () => ['admin', 'dictionary'] as const,
 	spellcheck: (locale: string, text: string) => ['admin', 'spellcheck', locale, text] as const,
+	revisions: (entityType: string, entityId: string) => ['admin', 'revisions', entityType, entityId] as const,
 };

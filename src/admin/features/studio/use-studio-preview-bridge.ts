@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { SiteSnapshot } from '@/lib/content';
-import type { PreviewExhibitionMeta, PreviewSyncPayload, PreviewWorkMeta } from '../../preview-entry';
+import type { PreviewExhibitionMeta, PreviewSyncPayload, PreviewWorkMeta } from '../../shared/preview/preview-types';
 
 export type StudioBridgeHandlers = {
 	onNavigate: (pathname: string) => void;

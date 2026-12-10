@@ -1,5 +1,5 @@
 import React from 'react';
-import { ImageManager, type EditablePhoto } from '../../image-manager';
+import { ImageManager, type EditablePhoto } from '../../shared/media/image-manager';
 import { AdminDialog } from '../../ui/admin-dialog';
 import { Button } from '../../ui/button';
 

@@ -13,8 +13,8 @@ import {
 	type WorkContent,
 } from '@/lib/content';
 import { localeUrl, type Route } from '@/routes';
-import type { EditorialPagesMap } from '../../api';
-import { finalizePhotosForSave, fromContentImages, type EditablePhoto } from '../../image-manager';
+import type { EditorialPagesMap } from '../../lib/api';
+import { finalizePhotosForSave, fromContentImages, type EditablePhoto } from '../../shared/media/image-manager';
 import { adminQueryKeys } from '../../queries/client';
 import {
 	useDiscardPageDraftMutation,
@@ -28,8 +28,8 @@ import {
 	applyExhibitionFieldPatch,
 	applyWorkFieldPatch,
 	NEW_WORK_TEMP_ID,
-} from '../../studio-templates';
-import { cloneValue, uniqueSlug, type DraftPagesState, type EditablePageKey } from './studio-helpers';
+} from './studio-templates';
+import { uniqueSlug, type DraftPagesState, type EditablePageKey } from './studio-helpers';
 
 export function useStudioDrafts({
 	serverWorks,
@@ -69,16 +69,16 @@ export function useStudioDrafts({
 		() => ({
 			home:
 				pageDraftOverrides.home ??
-				cloneValue((pagesMap.home?.draft ?? pagesMap.home?.content ?? defaultSnapshot.home) as Record<Locale, HomeContent>),
+				structuredClone((pagesMap.home?.draft ?? pagesMap.home?.content ?? defaultSnapshot.home) as Record<Locale, HomeContent>),
 			about:
 				pageDraftOverrides.about ??
-				cloneValue((pagesMap.about?.draft ?? pagesMap.about?.content ?? defaultSnapshot.about) as Record<Locale, AboutContent>),
+				structuredClone((pagesMap.about?.draft ?? pagesMap.about?.content ?? defaultSnapshot.about) as Record<Locale, AboutContent>),
 			legal:
 				pageDraftOverrides.legal ??
-				cloneValue((pagesMap.legal?.draft ?? pagesMap.legal?.content ?? defaultSnapshot.legal) as Record<Locale, LegalContent>),
+				structuredClone((pagesMap.legal?.draft ?? pagesMap.legal?.content ?? defaultSnapshot.legal) as Record<Locale, LegalContent>),
 			cookies:
 				pageDraftOverrides.cookies ??
-				cloneValue((pagesMap.cookies?.draft ?? pagesMap.cookies?.content ?? defaultSnapshot.cookies) as Record<Locale, CookiesContent>),
+				structuredClone((pagesMap.cookies?.draft ?? pagesMap.cookies?.content ?? defaultSnapshot.cookies) as Record<Locale, CookiesContent>),
 		}),
 		[pageDraftOverrides, pagesMap],
 	);

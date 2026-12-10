@@ -5,24 +5,21 @@ import { useForm, useWatch } from 'react-hook-form';
 import type { ContentLifecycleStatus, ShopStatus, SiteSnapshot, WorkContent } from '@/lib/content';
 import type { Locale } from '@/i18n';
 import { PIECE_CATEGORIES, PIECE_SIZES } from '@/lib/shop-discovery';
-import type { SlugRedirectEntry } from '../../api';
-import { ControlledSpellcheckField } from '../../forms/controlled-spellcheck-field';
-import { firstFormErrorMessage, valibotResolver } from '../../forms/valibot-resolver';
-import {
-	buildWorkDraftPreview,
-	buildWorkPayload,
-	workFormSchema,
-	workToFormValues,
-	type WorkFormValues,
-} from '../../forms/work-schema';
-import { fromContentImages, ImageManager, type EditablePhoto } from '../../image-manager';
-import { LivePreviewPane, type PreviewRouteOption } from '../../live-preview-pane';
-import { slugifyClient } from '../../media-processor';
+import type { SlugRedirectEntry } from '../../lib/api';
+import { SHOP_STATUS_LABELS } from '../../lib/constants';
+import { focusFieldByKey } from '../../lib/dom';
+import { slugifyClient } from '../../lib/slug';
+import { useAdminSnapshot } from '../../lib/use-admin-snapshot';
+import { useWorkspaceViewMode } from '../../lib/use-workspace-view-mode';
 import { adminQueryKeys } from '../../queries/client';
 import { useSaveWorkMutation } from '../../queries/cms';
-import { RevisionHistory } from '../../revision-list';
-import { analyzeWorkSeo, toAuditImages } from '../../seo-analyzer';
-import { SeoAuditPanel } from '../../seo-audit-panel';
+import { firstFormErrorMessage, valibotResolver } from '../../shared/forms/valibot-resolver';
+import { fromContentImages, ImageManager, type EditablePhoto } from '../../shared/media/image-manager';
+import { LivePreviewPane, type PreviewRouteOption } from '../../shared/preview/live-preview-pane';
+import { RevisionHistory } from '../../shared/revision-history';
+import { analyzeWorkSeo, toAuditImages } from '../../shared/seo/seo-analyzer';
+import { SeoAuditPanel } from '../../shared/seo/seo-audit-panel';
+import { ControlledSpellcheckField } from '../../shared/spellcheck/controlled-spellcheck-field';
 import { Alert } from '../../ui/alert';
 import { Button } from '../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../ui/card';
@@ -31,8 +28,13 @@ import { Input } from '../../ui/input';
 import { Label } from '../../ui/label';
 import { NativeSelect } from '../../ui/native-select';
 import { ViewModeSwitch } from '../../ui/view-mode-switch';
-import { useAdminSnapshot, useWorkspaceViewMode } from '../../use-admin-snapshot';
-import { focusFieldByKey, SHOP_STATUS_LABELS } from './constants';
+import {
+	buildWorkDraftPreview,
+	buildWorkPayload,
+	workFormSchema,
+	workToFormValues,
+	type WorkFormValues,
+} from './work-schema';
 
 export function WorkForm({
 	work,

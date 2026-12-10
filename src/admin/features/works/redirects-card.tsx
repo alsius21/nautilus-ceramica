@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowRight, Trash2 } from 'lucide-react';
-import type { SlugRedirectEntry } from '../../api';
+import type { SlugRedirectEntry } from '../../lib/api';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../ui/card';

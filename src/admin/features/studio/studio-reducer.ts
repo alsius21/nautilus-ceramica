@@ -1,4 +1,4 @@
-import type { WorkTemplateId } from '../../studio-templates';
+import type { WorkTemplateId } from './studio-templates';
 
 export type PreviewViewport = 'full' | 'tablet' | 'mobile';
 export type StudioCanvasMode = 'browse' | 'edit' | 'reorder';

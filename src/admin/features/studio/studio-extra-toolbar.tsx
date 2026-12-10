@@ -1,8 +1,9 @@
 import React from 'react';
-import { ExternalLink, Eye, LogOut, Maximize2, Moon, Smartphone, Sun, Tablet, X } from 'lucide-react';
+import { ExternalLink, Eye, LogOut, Moon, Sun, X } from 'lucide-react';
 import { t, type Locale } from '@/i18n';
 import { getSlug, type WorkContent } from '@/lib/content';
 import { localeUrl, type Route } from '@/routes';
+import { ViewportIcon } from '../../shared/preview/viewport-icon';
 import { Button, buttonVariants } from '../../ui/button';
 import { Card } from '../../ui/card';
 import { NativeSelect } from '../../ui/native-select';
@@ -10,12 +11,6 @@ import { SegmentedControl, SegmentedOption } from '../../ui/segmented-control';
 import { cn } from '../../ui/utils';
 import { pagePathForSection, VIEWPORT_DIMS } from './studio-helpers';
 import type { PreviewViewport, StudioUiAction } from './studio-reducer';
-
-function ViewportIcon({ vp }: { vp: PreviewViewport }) {
-	if (vp === 'mobile') return <Smartphone aria-hidden="true" />;
-	if (vp === 'tablet') return <Tablet aria-hidden="true" />;
-	return <Maximize2 aria-hidden="true" />;
-}
 
 export function StudioExtraToolbar({
 	activePath,
