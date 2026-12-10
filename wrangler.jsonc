@@ -22,9 +22,7 @@
 			"!/manifest.webmanifest",
 			"!/*.svg",
 			"!/*.png",
-			"!/*.ico",
-			"!/*.jpg",
-			"!/*.webp"
+			"!/*.ico"
 		]
 	},
 	"d1_databases": [
