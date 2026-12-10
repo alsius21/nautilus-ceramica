@@ -1,17 +1,12 @@
 import React from 'react';
 import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Pencil } from 'lucide-react';
 import type { ContentLifecycleStatus, ExhibitionContent } from '@/lib/content';
-import { previewImageSrc } from '../../api';
+import { previewImageSrc } from '../../lib/api';
+import { LIFECYCLE_LABELS } from '../../lib/utils';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
 import { Card } from '../../ui/card';
 import { Skeleton } from '../../ui/skeleton';
-
-const STATUS_LABELS: Record<ContentLifecycleStatus, string> = {
-	published: 'Publicada',
-	draft: 'Esborrany',
-	archived: 'Arxivada',
-};
 
 export function ExhibitionsList({
 	items,
@@ -78,7 +73,7 @@ export function ExhibitionsList({
 									{ex.title.ca}
 								</h2>
 								<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-									<Badge variant={status}>{STATUS_LABELS[status]}</Badge>
+									<Badge variant={status}>{LIFECYCLE_LABELS[status]}</Badge>
 									<span className="font-medium text-foreground/85">{ex.venue.ca}</span>
 									<span className="font-mono text-[11px] opacity-80">/{ex.slug}</span>
 								</div>

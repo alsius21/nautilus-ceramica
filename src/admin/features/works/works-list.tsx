@@ -1,7 +1,8 @@
 import React from 'react';
 import { ArrowDown, ArrowUp, Archive, ArchiveRestore, Pencil, Search } from 'lucide-react';
 import type { ContentLifecycleStatus, ShopStatus, WorkContent } from '@/lib/content';
-import { previewImageSrc } from '../../api';
+import { previewImageSrc } from '../../lib/api';
+import { LIFECYCLE_LABELS, SHOP_STATUS_LABELS } from '../../lib/utils';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
 import { Card } from '../../ui/card';
@@ -9,7 +10,6 @@ import { Input } from '../../ui/input';
 import { NativeSelect } from '../../ui/native-select';
 import { SegmentedControl, SegmentedOption } from '../../ui/segmented-control';
 import { Skeleton } from '../../ui/skeleton';
-import { LIFECYCLE_LABELS, SHOP_STATUS_LABELS } from './constants';
 
 export function WorksList({
 	works,

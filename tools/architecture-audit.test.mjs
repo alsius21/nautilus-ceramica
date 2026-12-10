@@ -19,24 +19,18 @@ async function collectFiles(dirRel, extensions = ['.ts', '.tsx']) {
 	return results;
 }
 
-test('decomposed public and admin modules obey line-count and useState ceilings', async () => {
+test('decomposed public and admin modules obey line-count, useState, and zero-useEffect ceilings', async () => {
 	const strictDirs = [
 		'src/components',
 		'src/features',
-		'src/admin/features/works',
-		'src/admin/features/exhibitions',
-		'src/admin/features/pages',
-		'src/admin/features/studio',
-		'src/admin/ui',
-		'src/admin/queries',
-		'src/admin/forms',
+		'src/admin',
 	];
 
 	const files = [];
 	for (const dir of strictDirs) {
 		files.push(...(await collectFiles(dir)));
 	}
-	assert.ok(files.length >= 25, `Expected decomposed modules across public & admin, found ${files.length}`);
+	assert.ok(files.length >= 40, `Expected decomposed modules across public & admin, found ${files.length}`);
 
 	for (const relPath of files) {
 		const content = await readFile(path.join(root, relPath), 'utf8');
@@ -44,26 +38,41 @@ test('decomposed public and admin modules obey line-count and useState ceilings'
 		assert.ok(lineCount <= 400, `${relPath} has ${lineCount} lines (max 400)`);
 
 		if (relPath.endsWith('.tsx')) {
-			const stateMatches = content.match(/\buseState\b/g) ?? [];
+			const stateMatches = content.match(/\buseState\s*(?:<|\()/g) ?? [];
 			assert.ok(stateMatches.length <= 6, `${relPath} has ${stateMatches.length} useState calls (max 6)`);
+		}
+
+		if (relPath.startsWith('src/admin/')) {
+			const effectMatches = content.match(/\buseEffect\b/g) ?? [];
+			assert.equal(effectMatches.length, 0, `${relPath} should have 0 direct useEffect calls`);
+		}
+	}
+});
+
+test('every admin .tsx file outside src/admin/ui/ declares at most one React component', async () => {
+	const adminTsxFiles = (await collectFiles('src/admin', ['.tsx'])).filter(
+		(relPath) => !relPath.startsWith('src/admin/ui/'),
+	);
+	const componentDeclRe =
+		/^(?:export\s+(?:default\s+)?)?(?:function\s+([A-Z][A-Za-z0-9_]*)\s*\(|const\s+([A-Z][A-Za-z0-9_]*)\s*=\s*(?:\([^)]*\)\s*=>|(?:React\.)?(?:forwardRef|memo)\b))/gm;
+
+	const violations = [];
+	for (const relPath of adminTsxFiles) {
+		const content = await readFile(path.join(root, relPath), 'utf8');
+		const names = [];
+		for (const match of content.matchAll(componentDeclRe)) {
+			names.push(match[1] ?? match[2]);
+		}
+		if (names.length > 1) {
+			violations.push(`${relPath}: ${names.join(', ')}`);
 		}
 	}
 
-	for (const coordinator of [
-		'src/admin/studio-editor.tsx',
-		'src/admin/works-panel.tsx',
-		'src/admin/spellcheck-field.tsx',
-		'src/admin/use-admin-snapshot.ts',
-	]) {
-		const content = await readFile(path.join(root, coordinator), 'utf8');
-		const lineCount = content.split(/\r?\n/).length;
-		const maxLines = coordinator.endsWith('studio-editor.tsx') ? 520 : 220;
-		assert.ok(lineCount <= maxLines, `${coordinator} has ${lineCount} lines (max ${maxLines})`);
-		const stateMatches = content.match(/\buseState\b/g) ?? [];
-		assert.ok(stateMatches.length <= 6, `${coordinator} has ${stateMatches.length} useState calls (max 6)`);
-		const effectMatches = content.match(/\buseEffect\b/g) ?? [];
-		assert.equal(effectMatches.length, 0, `${coordinator} should have 0 direct useEffect calls`);
-	}
+	assert.deepEqual(
+		violations,
+		[],
+		`Admin .tsx files outside src/admin/ui/ must contain at most 1 component:\n${violations.join('\n')}`,
+	);
 });
 
 test('src/admin contains zero raw fetch-on-mount list calls inside useEffect', async () => {

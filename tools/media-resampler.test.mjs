@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeResponsiveWidths, lanczosResizeRaw } from '../src/admin/image-resampler.ts';
+import { computeResponsiveWidths, lanczosResizeRaw } from '../src/admin/shared/media/image-resampler.ts';
 
 test('computeResponsiveWidths generates non-upscaling geometric ladder with zero near-duplicate rungs', () => {
 	assert.deepEqual(computeResponsiveWidths(1600), [360, 640, 960, 1280]);

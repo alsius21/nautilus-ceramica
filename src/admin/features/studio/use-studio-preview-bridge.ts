@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import type { SiteSnapshot } from '@/lib/content';
-import type { PreviewExhibitionMeta, PreviewSyncPayload, PreviewWorkMeta } from '../../preview-entry';
+import type { PreviewExhibitionMeta, PreviewSyncPayload, PreviewWorkMeta } from '../../shared/preview/preview-sync-store';
 
-export type StudioBridgeHandlers = {
+type StudioBridgeHandlers = {
 	onNavigate: (pathname: string) => void;
 	onTextChange: (field: string, value: string) => void;
 	onReorder: (entityType: 'work' | 'exhibition', orderedIds: string[]) => void;
@@ -12,6 +12,8 @@ export type StudioBridgeHandlers = {
 	onThemeChange?: (theme: 'light' | 'dark') => void;
 	onEscapeCloseTools?: () => void;
 };
+
+const entityOf = (val: unknown): 'work' | 'exhibition' => (val === 'exhibition' ? 'exhibition' : 'work');
 
 export function useStudioPreviewBridge({
 	handlers,
@@ -57,52 +59,39 @@ export function useStudioPreviewBridge({
 			if (!msg || typeof msg.type !== 'string') return;
 			const h = handlersRef.current;
 
-			if (msg.type === 'NAUTILUS_PREVIEW_READY') {
-				setIframeReady(true);
-				return;
-			}
-			if (msg.type === 'NAUTILUS_PREVIEW_NAVIGATE' && typeof msg.pathname === 'string') {
-				h.onNavigate(msg.pathname);
-				return;
-			}
-			if (msg.type === 'NAUTILUS_STUDIO_THEME_CHANGE' && (msg.theme === 'light' || msg.theme === 'dark')) {
-				h.onThemeChange?.(msg.theme);
-				return;
-			}
-			if (msg.type === 'NAUTILUS_STUDIO_TEXT_CHANGE' && typeof msg.field === 'string' && typeof msg.value === 'string') {
-				h.onTextChange(msg.field, msg.value);
-				return;
-			}
-			if (msg.type === 'NAUTILUS_STUDIO_REORDER') {
-				const entityType = msg.entityType === 'exhibition' ? 'exhibition' : 'work';
-				const orderedIds = Array.isArray(msg.orderedIds)
-					? msg.orderedIds.filter((x): x is string => typeof x === 'string')
-					: [];
-				if (orderedIds.length > 0) h.onReorder(entityType, orderedIds);
-				return;
-			}
-			if (msg.type === 'NAUTILUS_STUDIO_SELECT_ENTITY') {
-				const entityType = msg.entityType === 'exhibition' ? 'exhibition' : 'work';
-				const id = typeof msg.id === 'string' ? msg.id : '';
-				if (id) h.onSelectEntity(entityType, id);
-				return;
-			}
-			if (msg.type === 'NAUTILUS_STUDIO_ADD') {
-				const entityType = msg.entityType === 'exhibition' ? 'exhibition' : 'work';
-				const fromRoute = typeof msg.fromRoute === 'string' ? msg.fromRoute : undefined;
-				h.onAddEntity(entityType, fromRoute);
-				return;
-			}
-			if (msg.type === 'NAUTILUS_STUDIO_ACTION' && typeof msg.action === 'string') {
-				h.onAction(msg.action);
+			switch (msg.type) {
+				case 'NAUTILUS_PREVIEW_READY':
+					setIframeReady(true);
+					break;
+				case 'NAUTILUS_PREVIEW_NAVIGATE':
+					if (typeof msg.pathname === 'string') h.onNavigate(msg.pathname);
+					break;
+				case 'NAUTILUS_STUDIO_THEME_CHANGE':
+					if (msg.theme === 'light' || msg.theme === 'dark') h.onThemeChange?.(msg.theme);
+					break;
+				case 'NAUTILUS_STUDIO_TEXT_CHANGE':
+					if (typeof msg.field === 'string' && typeof msg.value === 'string') h.onTextChange(msg.field, msg.value);
+					break;
+				case 'NAUTILUS_STUDIO_REORDER': {
+					const orderedIds = Array.isArray(msg.orderedIds) ? msg.orderedIds.filter((x): x is string => typeof x === 'string') : [];
+					if (orderedIds.length > 0) h.onReorder(entityOf(msg.entityType), orderedIds);
+					break;
+				}
+				case 'NAUTILUS_STUDIO_SELECT_ENTITY':
+					if (typeof msg.id === 'string' && msg.id) h.onSelectEntity(entityOf(msg.entityType), msg.id);
+					break;
+				case 'NAUTILUS_STUDIO_ADD':
+					h.onAddEntity(entityOf(msg.entityType), typeof msg.fromRoute === 'string' ? msg.fromRoute : undefined);
+					break;
+				case 'NAUTILUS_STUDIO_ACTION':
+					if (typeof msg.action === 'string') h.onAction(msg.action);
+					break;
 			}
 		};
 
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape') return;
-			if (document.querySelector('dialog[open]')) return;
-			const tag = (event.target as HTMLElement | null)?.tagName;
-			if (tag === 'SELECT') return;
+			if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+			if ((event.target as HTMLElement | null)?.tagName === 'SELECT') return;
 			handlersRef.current.onEscapeCloseTools?.();
 		};
 
@@ -117,28 +106,14 @@ export function useStudioPreviewBridge({
 
 	const iframeRef = useCallback(
 		(node: HTMLIFrameElement | null) => {
-			if (!node || !iframeReady) return;
-			const win = node.contentWindow;
+			const win = iframeReady ? node?.contentWindow : null;
 			if (!win) return;
-
 			const timer = window.setTimeout(() => {
 				const payload: PreviewSyncPayload = {
 					type: 'NAUTILUS_PREVIEW_SYNC',
 					mode: 'studio',
-					snapshot: syncInput.snapshot,
-					pathname: syncInput.pathname,
-					theme: syncInput.theme,
 					interactive: syncInput.editMode,
-					editMode: syncInput.editMode,
-					reorderMode: syncInput.reorderMode,
-					showHidden: syncInput.showHidden,
-					selectedEntityId: syncInput.selectedEntityId,
-					workMeta: syncInput.workMeta,
-					exhibitionMeta: syncInput.exhibitionMeta,
-					blobUrlMap: syncInput.blobUrlMap,
-					publicSiteOrigin: syncInput.publicSiteOrigin,
-					isNewEntity: syncInput.isNewEntity,
-					hasZeroRealPhotos: syncInput.hasZeroRealPhotos,
+					...syncInput,
 				};
 				win.postMessage(payload, window.location.origin);
 			}, 24);

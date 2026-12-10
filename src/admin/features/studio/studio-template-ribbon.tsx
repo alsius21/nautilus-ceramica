@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp, Image as ImageIcon } from 'lucide-react';
 import { t, type Locale } from '@/i18n';
 import { getSlug, type WorkContent } from '@/lib/content';
 import { localeUrl, type Route } from '@/routes';
-import { applyTemplateToWork, WORK_TEMPLATES, type WorkTemplateId } from '../../studio-templates';
+import { applyTemplateToWork, WORK_TEMPLATES, type WorkTemplateId } from './studio-templates';
 import { Button } from '../../ui/button';
 import { Card } from '../../ui/card';
 import { SegmentedControl, SegmentedOption } from '../../ui/segmented-control';

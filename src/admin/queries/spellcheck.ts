@@ -7,10 +7,10 @@ import {
 	listDictionary,
 	type DictionaryTerm,
 	type SpellcheckMatch,
-} from '../api';
+} from '../lib/api';
 import { adminQueryKeys } from './client';
 
-export function useDictionaryQuery() {
+function useDictionaryQuery() {
 	return useQuery({
 		queryKey: adminQueryKeys.dictionary(),
 		queryFn: listDictionary,
@@ -18,31 +18,21 @@ export function useDictionaryQuery() {
 	});
 }
 
-export function useAddDictionaryTermMutation() {
+function useAddDictionaryTermMutation() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: ({
-			term,
-			locale = 'all',
-			notes = '',
-		}: {
-			term: string;
-			locale?: 'all' | Locale;
-			notes?: string;
-		}) => addDictionaryTermApi(term, locale, notes),
+		mutationFn: ({ term, locale = 'all', notes = '' }: { term: string; locale?: 'all' | Locale; notes?: string }) =>
+			addDictionaryTermApi(term, locale, notes),
 		onSuccess: (entry) => {
 			queryClient.setQueryData<DictionaryTerm[]>(adminQueryKeys.dictionary(), (curr) => {
-				const base = curr ?? [];
-				const without = base.filter(
-					(t) => t.term.toLocaleLowerCase() !== entry.term.toLocaleLowerCase(),
-				);
+				const without = (curr ?? []).filter((t) => t.term.toLocaleLowerCase() !== entry.term.toLocaleLowerCase());
 				return [...without, entry].sort((a, b) => a.term.localeCompare(b.term));
 			});
 		},
 	});
 }
 
-export function useDeleteDictionaryTermMutation() {
+function useDeleteDictionaryTermMutation() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: (term: string) => deleteDictionaryTermApi(term),
@@ -85,9 +75,24 @@ export function useSpellcheckQuery(text: string, locale: Locale) {
 				if (signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
 					throw err;
 				}
-				// Graceful offline fallback: keep native browser spellcheck working silently.
 				return { engine: '', matches: [] };
 			}
 		},
 	});
+}
+
+export function useDictionary() {
+	const query = useDictionaryQuery();
+	const addMutation = useAddDictionaryTermMutation();
+	const deleteMutation = useDeleteDictionaryTermMutation();
+
+	return {
+		terms: query.data ?? [],
+		addTerm: async (term: string, locale: 'all' | Locale = 'all', notes = '') => {
+			await addMutation.mutateAsync({ term, locale, notes });
+		},
+		removeTerm: async (term: string) => {
+			await deleteMutation.mutateAsync(term);
+		},
+	};
 }

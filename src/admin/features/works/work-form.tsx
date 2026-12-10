@@ -5,24 +5,19 @@ import { useForm, useWatch } from 'react-hook-form';
 import type { ContentLifecycleStatus, ShopStatus, SiteSnapshot, WorkContent } from '@/lib/content';
 import type { Locale } from '@/i18n';
 import { PIECE_CATEGORIES, PIECE_SIZES } from '@/lib/shop-discovery';
-import type { SlugRedirectEntry } from '../../api';
-import { ControlledSpellcheckField } from '../../forms/controlled-spellcheck-field';
-import { firstFormErrorMessage, valibotResolver } from '../../forms/valibot-resolver';
-import {
-	buildWorkDraftPreview,
-	buildWorkPayload,
-	workFormSchema,
-	workToFormValues,
-	type WorkFormValues,
-} from '../../forms/work-schema';
-import { fromContentImages, ImageManager, type EditablePhoto } from '../../image-manager';
-import { LivePreviewPane, type PreviewRouteOption } from '../../live-preview-pane';
-import { slugifyClient } from '../../media-processor';
+import type { SlugRedirectEntry } from '../../lib/api';
+import { useAdminSnapshot } from '../../lib/use-admin-snapshot';
+import { useWorkspaceViewMode } from '../../lib/use-workspace-view-mode';
+import { focusFieldByKey, SHOP_STATUS_LABELS, slugifyClient } from '../../lib/utils';
+import { firstFormErrorMessage, valibotResolver } from '../../lib/valibot-resolver';
 import { adminQueryKeys } from '../../queries/client';
 import { useSaveWorkMutation } from '../../queries/cms';
-import { RevisionHistory } from '../../revision-list';
-import { analyzeWorkSeo, toAuditImages } from '../../seo-analyzer';
-import { SeoAuditPanel } from '../../seo-audit-panel';
+import { fromContentImages, ImageManager, type EditablePhoto } from '../../shared/media/image-manager';
+import { LivePreviewPane, type PreviewRouteOption } from '../../shared/preview/live-preview-pane';
+import { RevisionHistory } from '../../shared/revision-history';
+import { analyzeWorkSeo, toAuditImages } from '../../shared/seo/seo-analyzer';
+import { SeoAuditPanel } from '../../shared/seo/seo-audit-panel';
+import { ControlledSpellcheckField } from '../../shared/spellcheck/controlled-spellcheck-field';
 import { Alert } from '../../ui/alert';
 import { Button } from '../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../ui/card';
@@ -31,8 +26,13 @@ import { Input } from '../../ui/input';
 import { Label } from '../../ui/label';
 import { NativeSelect } from '../../ui/native-select';
 import { ViewModeSwitch } from '../../ui/view-mode-switch';
-import { useAdminSnapshot, useWorkspaceViewMode } from '../../use-admin-snapshot';
-import { focusFieldByKey, SHOP_STATUS_LABELS } from './constants';
+import {
+	buildWorkDraftPreview,
+	buildWorkPayload,
+	workFormSchema,
+	workToFormValues,
+	type WorkFormValues,
+} from './work-schema';
 
 export function WorkForm({
 	work,
@@ -230,18 +230,16 @@ export function WorkForm({
 									<ControlledSpellcheckField control={control} name="descCa" label="Descripció (CA)" locale="ca" multiline rows={4} fieldKey="description.ca" required />
 									<ControlledSpellcheckField control={control} name="metaCa" label="Meta descripció SEO (CA)" locale="ca" fieldKey="meta.ca" placeholder="Opcional · Si es deixa buit, es resumeix de la descripció" />
 									<div className="grid grid-cols-1 @lg:grid-cols-3 gap-3.5">
-										<label className="space-y-1.5">
-											<Label>Slug URL (CA)</Label>
-											<Input spellCheck={false} data-field-key="slug.ca" placeholder="gerro-nou" {...register('slugCa')} />
-										</label>
-										<label className="space-y-1.5">
-											<Label>Slug URL (ES)</Label>
-											<Input spellCheck={false} data-field-key="slug.es" placeholder="Opcional" {...register('slugEs')} />
-										</label>
-										<label className="space-y-1.5">
-											<Label>Slug URL (EN)</Label>
-											<Input spellCheck={false} data-field-key="slug.en" placeholder="Opcional" {...register('slugEn')} />
-										</label>
+										{([
+											['ca', 'slugCa', 'gerro-nou'],
+											['es', 'slugEs', 'Opcional'],
+											['en', 'slugEn', 'Opcional'],
+										] as const).map(([code, name, placeholder]) => (
+											<label className="space-y-1.5" key={code}>
+												<Label>Slug URL ({code.toUpperCase()})</Label>
+												<Input spellCheck={false} data-field-key={`slug.${code}`} placeholder={placeholder} {...register(name)} />
+											</label>
+										))}
 									</div>
 								</CardContent>
 							</Card>
@@ -267,18 +265,16 @@ export function WorkForm({
 										<ControlledSpellcheckField control={control} name="metaEn" label="Meta descripció SEO (EN)" locale="en" fieldKey="meta.en" placeholder="Opcional" />
 									</div>
 									<div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-										<label className="space-y-1.5">
-											<Label>Etiquetes (CA)</Label>
-											<Input lang="ca" spellCheck placeholder="blau, gres" {...register('tagsCa')} />
-										</label>
-										<label className="space-y-1.5">
-											<Label>Etiquetes (ES)</Label>
-											<Input lang="es" spellCheck {...register('tagsEs')} />
-										</label>
-										<label className="space-y-1.5">
-											<Label>Etiquetes (EN)</Label>
-											<Input lang="en" spellCheck {...register('tagsEn')} />
-										</label>
+										{([
+											['ca', 'tagsCa', 'blau, gres'],
+											['es', 'tagsEs', undefined],
+											['en', 'tagsEn', undefined],
+										] as const).map(([code, name, placeholder]) => (
+											<label className="space-y-1.5" key={code}>
+												<Label>Etiquetes ({code.toUpperCase()})</Label>
+												<Input lang={code} spellCheck placeholder={placeholder} {...register(name)} />
+											</label>
+										))}
 									</div>
 								</CardContent>
 							</Card>

@@ -13,8 +13,8 @@ import {
 	type WorkContent,
 } from '@/lib/content';
 import { localeUrl, type Route } from '@/routes';
-import type { EditorialPagesMap } from '../../api';
-import { finalizePhotosForSave, fromContentImages, type EditablePhoto } from '../../image-manager';
+import type { EditorialPagesMap } from '../../lib/api';
+import { omitKey } from '../../lib/utils';
 import { adminQueryKeys } from '../../queries/client';
 import {
 	useDiscardPageDraftMutation,
@@ -23,13 +23,14 @@ import {
 	useSavePageMutation,
 	useSaveWorkMutation,
 } from '../../queries/cms';
+import { finalizePhotosForSave, fromContentImages, type EditablePhoto } from '../../shared/media/image-manager';
+import { uniqueSlug, type DraftPagesState, type EditablePageKey } from './studio-helpers';
 import {
 	applyEditorialFieldPatch,
 	applyExhibitionFieldPatch,
 	applyWorkFieldPatch,
 	NEW_WORK_TEMP_ID,
-} from '../../studio-templates';
-import { cloneValue, uniqueSlug, type DraftPagesState, type EditablePageKey } from './studio-helpers';
+} from './studio-templates';
 
 export function useStudioDrafts({
 	serverWorks,
@@ -61,27 +62,18 @@ export function useStudioDrafts({
 	const [newExhibitionDraft, setNewExhibitionDraft] = useState<ExhibitionContent | null>(null);
 
 	const works = useMemo(() => serverWorks.map((w) => workDrafts[w.id] ?? w), [serverWorks, workDrafts]);
-	const exhibitions = useMemo(
-		() => serverExhibitions.map((e) => exhibitionDrafts[e.slug] ?? e),
-		[serverExhibitions, exhibitionDrafts],
-	);
-	const draftPages = useMemo<DraftPagesState>(
-		() => ({
-			home:
-				pageDraftOverrides.home ??
-				cloneValue((pagesMap.home?.draft ?? pagesMap.home?.content ?? defaultSnapshot.home) as Record<Locale, HomeContent>),
-			about:
-				pageDraftOverrides.about ??
-				cloneValue((pagesMap.about?.draft ?? pagesMap.about?.content ?? defaultSnapshot.about) as Record<Locale, AboutContent>),
-			legal:
-				pageDraftOverrides.legal ??
-				cloneValue((pagesMap.legal?.draft ?? pagesMap.legal?.content ?? defaultSnapshot.legal) as Record<Locale, LegalContent>),
-			cookies:
-				pageDraftOverrides.cookies ??
-				cloneValue((pagesMap.cookies?.draft ?? pagesMap.cookies?.content ?? defaultSnapshot.cookies) as Record<Locale, CookiesContent>),
-		}),
-		[pageDraftOverrides, pagesMap],
-	);
+	const exhibitions = useMemo(() => serverExhibitions.map((e) => exhibitionDrafts[e.slug] ?? e), [serverExhibitions, exhibitionDrafts]);
+	const draftPages = useMemo<DraftPagesState>(() => {
+		const resolvePage = <K extends EditablePageKey>(key: K) =>
+			pageDraftOverrides[key] ??
+			structuredClone((pagesMap[key]?.draft ?? pagesMap[key]?.content ?? defaultSnapshot[key]) as DraftPagesState[K]);
+		return {
+			home: resolvePage('home') as Record<Locale, HomeContent>,
+			about: resolvePage('about') as Record<Locale, AboutContent>,
+			legal: resolvePage('legal') as Record<Locale, LegalContent>,
+			cookies: resolvePage('cookies') as Record<Locale, CookiesContent>,
+		};
+	}, [pageDraftOverrides, pagesMap]);
 
 	const allWorks = useMemo(() => (newWorkDraft ? [newWorkDraft, ...works] : works), [newWorkDraft, works]);
 	const allExhibitions = useMemo(
@@ -100,10 +92,10 @@ export function useStudioDrafts({
 			if (activeWork.id === NEW_WORK_TEMP_ID) {
 				setNewWorkDraft((curr) => (curr ? updater(curr) : curr));
 			} else {
-				setWorkDrafts((curr) => {
-					const base = curr[activeWork.id] ?? serverWorks.find((w) => w.id === activeWork.id) ?? activeWork;
-					return { ...curr, [activeWork.id]: updater(base) };
-				});
+				setWorkDrafts((curr) => ({
+					...curr,
+					[activeWork.id]: updater(curr[activeWork.id] ?? serverWorks.find((w) => w.id === activeWork.id) ?? activeWork),
+				}));
 			}
 		},
 		[serverWorks],
@@ -115,13 +107,12 @@ export function useStudioDrafts({
 			if (isNewExhibition) {
 				setNewExhibitionDraft((curr) => (curr ? updater(curr) : curr));
 			} else {
-				setExhibitionDrafts((curr) => {
-					const base =
-						curr[activeExhibition.slug] ??
-						serverExhibitions.find((e) => e.slug === activeExhibition.slug) ??
-						activeExhibition;
-					return { ...curr, [activeExhibition.slug]: updater(base) };
-				});
+				setExhibitionDrafts((curr) => ({
+					...curr,
+					[activeExhibition.slug]: updater(
+						curr[activeExhibition.slug] ?? serverExhibitions.find((e) => e.slug === activeExhibition.slug) ?? activeExhibition,
+					),
+				}));
 			}
 		},
 		[serverExhibitions],
@@ -150,13 +141,7 @@ export function useStudioDrafts({
 			} else if (activePageKey) {
 				setPageDraftOverrides((curr) => ({
 					...curr,
-					[activePageKey]: applyEditorialFieldPatch(
-						activePageKey,
-						curr[activePageKey] ?? draftPages[activePageKey],
-						field,
-						value,
-						locale,
-					),
+					[activePageKey]: applyEditorialFieldPatch(activePageKey, curr[activePageKey] ?? draftPages[activePageKey], field, value, locale),
 				}));
 			}
 		},
@@ -194,15 +179,13 @@ export function useStudioDrafts({
 			const photos = ensurePhotosList(photoKey, activeWork.images);
 			if (targetStatus === 'published' && photos.length === 0) {
 				onRequirePhotos();
-				return {
-					text: 'Cal afegir almenys una fotografia per publicar una peça (o desa-la com a esborrany).',
-					tone: 'warn',
-				};
+				return { text: 'Cal afegir almenys una fotografia per publicar una peça (o desa-la com a esborrany).', tone: 'warn' };
 			}
 			const isNew = activeWork.id === NEW_WORK_TEMP_ID;
-			const usedCa = new Set(works.filter((w) => w.id !== activeWork.id).flatMap((w) => [w.id, w.slugs.ca]));
-			const usedEs = new Set(works.filter((w) => w.id !== activeWork.id).map((w) => w.slugs.es));
-			const usedEn = new Set(works.filter((w) => w.id !== activeWork.id).map((w) => w.slugs.en));
+			const peers = works.filter((w) => w.id !== activeWork.id);
+			const usedCa = new Set(peers.flatMap((w) => [w.id, w.slugs.ca]));
+			const usedEs = new Set(peers.map((w) => w.slugs.es));
+			const usedEn = new Set(peers.map((w) => w.slugs.en));
 			const titleCa = activeWork.title.ca.trim() || 'Nova peça';
 			const titleEs = activeWork.title.es.trim() && !(isNew && activeWork.title.es === 'Nueva pieza' && titleCa !== 'Nova peça') ? activeWork.title.es.trim() : titleCa;
 			const titleEn = activeWork.title.en.trim() && !(isNew && activeWork.title.en === 'New piece' && titleCa !== 'Nova peça') ? activeWork.title.en.trim() : titleCa;
@@ -224,16 +207,8 @@ export function useStudioDrafts({
 			};
 			const saved = await saveWorkMutation.mutateAsync({ isEdit: !isNew, id: resolvedId, payload });
 			setNewWorkDraft(null);
-			setWorkDrafts((curr) => {
-				const copy = { ...curr };
-				delete copy[activeWork.id];
-				return copy;
-			});
-			setPhotosByKey((curr) => {
-				const copy = { ...curr };
-				delete copy[photoKey];
-				return copy;
-			});
+			setWorkDrafts((curr) => omitKey(curr, activeWork.id));
+			setPhotosByKey((curr) => omitKey(curr, photoKey));
 			onSavedPath(
 				activeRoute.kind === 'shopWork' && saved.shop.available
 					? localeUrl(locale, `/${t(locale, 'shop.path')}/${t(locale, 'shop.article.path')}/${getSlug(saved, locale)}`)
@@ -250,10 +225,7 @@ export function useStudioDrafts({
 			const photos = ensurePhotosList(photoKey, activeExhibition.images);
 			if (targetStatus === 'published' && photos.length === 0) {
 				onRequirePhotos();
-				return {
-					text: 'Cal afegir almenys una fotografia per publicar l’exposició (o desa-la com a esborrany).',
-					tone: 'warn',
-				};
+				return { text: 'Cal afegir almenys una fotografia per publicar l’exposició (o desa-la com a esborrany).', tone: 'warn' };
 			}
 			const used = new Set(exhibitions.map((e) => e.slug));
 			const titleCa = activeExhibition.title.ca.trim() || 'Nova exposició';
@@ -270,16 +242,8 @@ export function useStudioDrafts({
 				payload: { ...activeExhibition, slug: resolvedSlug, status: targetStatus, title: fallbackTitle, images: uploadedImages },
 			});
 			setNewExhibitionDraft(null);
-			setExhibitionDrafts((curr) => {
-				const copy = { ...curr };
-				delete copy[activeExhibition.slug];
-				return copy;
-			});
-			setPhotosByKey((curr) => {
-				const copy = { ...curr };
-				delete copy[photoKey];
-				return copy;
-			});
+			setExhibitionDrafts((curr) => omitKey(curr, activeExhibition.slug));
+			setPhotosByKey((curr) => omitKey(curr, photoKey));
 			onSavedPath(localeUrl(locale, `/${t(locale, 'exhibitions.path')}/${saved.slug}`));
 			return {
 				text: targetStatus === 'draft' ? `Esborrany d’exposició «${saved.title.ca}» desat.` : `Exposició «${saved.title.ca}» publicada.`,
@@ -289,16 +253,9 @@ export function useStudioDrafts({
 
 		if (activePageKey) {
 			const content = draftPages[activePageKey];
-			if (targetStatus === 'draft') {
-				await savePageDraftMutation.mutateAsync({ key: activePageKey, content });
-			} else {
-				await savePageMutation.mutateAsync({ key: activePageKey, content });
-			}
-			setPageDraftOverrides((curr) => {
-				const copy = { ...curr };
-				delete copy[activePageKey];
-				return copy;
-			});
+			if (targetStatus === 'draft') await savePageDraftMutation.mutateAsync({ key: activePageKey, content });
+			else await savePageMutation.mutateAsync({ key: activePageKey, content });
+			setPageDraftOverrides((curr) => omitKey(curr, activePageKey));
 			return {
 				text: targetStatus === 'draft' ? 'Esborrany desat (només visible a l’editor).' : 'Canvis publicats al web públic.',
 				tone: 'ok',
@@ -310,51 +267,27 @@ export function useStudioDrafts({
 
 	const discardPageDraft = async (activePageKey: EditablePageKey) => {
 		await discardPageDraftMutation.mutateAsync(activePageKey);
-		setPageDraftOverrides((curr) => {
-			const copy = { ...curr };
-			delete copy[activePageKey];
-			return copy;
-		});
+		setPageDraftOverrides((curr) => omitKey(curr, activePageKey));
 	};
 
 	const clearEntityDraft = useCallback(
 		async (kind: 'work' | 'exhibition' | 'page', id: string) => {
 			if (kind === 'work') {
-				setWorkDrafts((curr) => {
-					const copy = { ...curr };
-					delete copy[id];
-					return copy;
-				});
-				setPhotosByKey((curr) => {
-					const copy = { ...curr };
-					delete copy[`work:${id}`];
-					return copy;
-				});
+				setWorkDrafts((curr) => omitKey(curr, id));
+				setPhotosByKey((curr) => omitKey(curr, `work:${id}`));
 				await Promise.all([
 					queryClient.invalidateQueries({ queryKey: adminQueryKeys.works() }),
 					queryClient.invalidateQueries({ queryKey: adminQueryKeys.redirects() }),
 				]);
 			} else if (kind === 'exhibition') {
-				setExhibitionDrafts((curr) => {
-					const copy = { ...curr };
-					delete copy[id];
-					return copy;
-				});
-				setPhotosByKey((curr) => {
-					const copy = { ...curr };
-					delete copy[`exhibition:${id}`];
-					return copy;
-				});
+				setExhibitionDrafts((curr) => omitKey(curr, id));
+				setPhotosByKey((curr) => omitKey(curr, `exhibition:${id}`));
 				await Promise.all([
 					queryClient.invalidateQueries({ queryKey: adminQueryKeys.exhibitions() }),
 					queryClient.invalidateQueries({ queryKey: adminQueryKeys.redirects() }),
 				]);
 			} else {
-				setPageDraftOverrides((curr) => {
-					const copy = { ...curr };
-					delete copy[id as EditablePageKey];
-					return copy;
-				});
+				setPageDraftOverrides((curr) => omitKey(curr, id));
 				await queryClient.invalidateQueries({ queryKey: adminQueryKeys.pages() });
 			}
 		},
