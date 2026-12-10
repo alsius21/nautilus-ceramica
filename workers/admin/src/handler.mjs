@@ -39,6 +39,7 @@ import {
 } from './auth.mjs';
 import { handleAdminMediaGet, handleMediaCleanup, handleMediaUpload } from './media.mjs';
 import { handleSpellcheckRequest } from './spellcheck.mjs';
+import { handleAgentDraftRequest } from './agent-api.mjs';
 
 function buildAdminCsp(env = {}, { allowSelfFrame = false } = {}) {
 	const publicOrigin = String(env.PUBLIC_SITE_ORIGIN ?? 'https://nautilusceramica.com').trim().replace(/\/+$/, '');
@@ -118,6 +119,10 @@ export async function handleAdminRequest(request, env = {}, deps = {}) {
 				headers: { 'Content-Type': 'text/plain; charset=utf-8' },
 			}),
 		);
+	}
+
+	if (pathname === '/api/agent/v1' || pathname.startsWith('/api/agent/v1/')) {
+		return finalize(await handleAgentDraftRequest(request, env));
 	}
 
 	if (!pathname.startsWith('/api/admin')) {
