@@ -13,11 +13,11 @@ export type EditablePhoto = {
 	alt: LocalizedText;
 };
 
-export type CropRect = { x: number; y: number; w: number; h: number };
+type CropRect = { x: number; y: number; w: number; h: number };
 export type CropState = { uid: string; sourceUrl: string; sourceBlob?: Blob; aspect: number; imgW: number; imgH: number; box: CropRect };
 export type CropDrag = { mode: 'move' | 'resize'; corner: string; startX: number; startY: number; box: CropRect };
 
-export const CROP_MIN = 32;
+const CROP_MIN = 32;
 
 export function resetCrop(state: CropState, imgW = state.imgW, imgH = state.imgH): CropState {
 	if (!imgW || !imgH) return { ...state, imgW, imgH };

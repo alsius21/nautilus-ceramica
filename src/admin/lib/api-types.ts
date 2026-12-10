@@ -1,7 +1,6 @@
 import type {
 	AboutContent,
 	CookiesContent,
-	ExhibitionContent,
 	HomeContent,
 	LegalContent,
 	StudioSettings,
@@ -54,7 +53,7 @@ export type EditorialPagesMap = {
 	studio?: { content: StudioSettings; updatedAt: string; draft?: StudioSettings | null; draftUpdatedAt?: string | null };
 };
 
-export type InquiryEmailLog = {
+type InquiryEmailLog = {
 	id: number;
 	attemptNo: number;
 	status: 'sent' | 'failed';
@@ -104,5 +103,3 @@ export type DictionaryTerm = {
 	createdBy: string;
 	createdAt: string;
 };
-
-export type { ExhibitionContent };

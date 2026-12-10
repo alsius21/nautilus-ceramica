@@ -1,8 +1,8 @@
 import React from 'react';
 import type { InquiryRecord } from '../../lib/api';
+import { INQUIRY_EMAIL_LABELS, INQUIRY_WORKFLOW_LABELS } from '../../lib/utils';
 import { Badge } from '../../ui/badge';
 import { cn } from '../../ui/utils';
-import { EMAIL_STATUS_LABELS, WORKFLOW_LABELS } from './inquiry-constants';
 
 export function InquiryList({
 	items,
@@ -34,10 +34,10 @@ export function InquiryList({
 							<strong className="text-sm font-semibold text-foreground truncate">
 								{item.erasedAt ? '[Dades anonimitzades · RGPD]' : item.customerName}
 							</strong>
-							<Badge variant={item.emailStatus}>{EMAIL_STATUS_LABELS[item.emailStatus]}</Badge>
+							<Badge variant={item.emailStatus}>{INQUIRY_EMAIL_LABELS[item.emailStatus]}</Badge>
 						</div>
 						<div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-							<Badge variant="outline">{WORKFLOW_LABELS[item.workflowStatus]}</Badge>
+							<Badge variant="outline">{INQUIRY_WORKFLOW_LABELS[item.workflowStatus]}</Badge>
 							<span className="truncate">{item.piecesText}</span>
 						</div>
 						<span className="block text-[11px] text-muted-foreground tabular-nums">

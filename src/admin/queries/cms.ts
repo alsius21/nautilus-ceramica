@@ -33,79 +33,73 @@ import {
 } from '../lib/api';
 import { adminQueryKeys } from './client';
 
-export function useSessionQuery() {
-	return useQuery({
-		queryKey: adminQueryKeys.session(),
-		queryFn: getSession,
-		staleTime: 30_000,
-		retry: false,
+function replaceItem<T>(items: T[] | undefined, match: (item: T) => boolean, next: T): T[] {
+	return items ? items.map((item) => (match(item) ? next : item)) : [next];
+}
+
+function useOptimisticReorder<T>(
+	queryKey: readonly unknown[],
+	getId: (item: T) => string,
+	mutationFn: (orderedIds: string[]) => Promise<T[]>,
+) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn,
+		onMutate: async (orderedIds) => {
+			await queryClient.cancelQueries({ queryKey });
+			const previous = queryClient.getQueryData<T[]>(queryKey);
+			if (previous) {
+				const byId = new Map(previous.map((item) => [getId(item), item]));
+				queryClient.setQueryData<T[]>(
+					queryKey,
+					orderedIds.map((id) => byId.get(id)).filter((item): item is T => Boolean(item)),
+				);
+			}
+			return { previous };
+		},
+		onError: (_err, _vars, ctx) => {
+			if (ctx?.previous) queryClient.setQueryData(queryKey, ctx.previous);
+		},
+		onSuccess: (saved) => {
+			queryClient.setQueryData<T[]>(queryKey, saved);
+		},
 	});
 }
 
-export function useWorksQuery(enabled = true) {
-	return useQuery({
-		queryKey: adminQueryKeys.works(),
-		queryFn: () => listWorks(),
-		enabled,
-	});
-}
+export const useSessionQuery = () =>
+	useQuery({ queryKey: adminQueryKeys.session(), queryFn: getSession, staleTime: 30_000, retry: false });
 
-export function useExhibitionsQuery(enabled = true) {
-	return useQuery({
-		queryKey: adminQueryKeys.exhibitions(),
-		queryFn: () => listExhibitions(),
-		enabled,
-	});
-}
+export const useWorksQuery = (enabled = true) =>
+	useQuery({ queryKey: adminQueryKeys.works(), queryFn: () => listWorks(), enabled });
 
-export function usePagesQuery(enabled = true) {
-	return useQuery({
-		queryKey: adminQueryKeys.pages(),
-		queryFn: listPages,
-		enabled,
-	});
-}
+export const useExhibitionsQuery = (enabled = true) =>
+	useQuery({ queryKey: adminQueryKeys.exhibitions(), queryFn: () => listExhibitions(), enabled });
 
-export function useRedirectsQuery(enabled = true) {
-	return useQuery({
-		queryKey: adminQueryKeys.redirects(),
-		queryFn: listRedirects,
-		enabled,
-	});
-}
+export const usePagesQuery = (enabled = true) =>
+	useQuery({ queryKey: adminQueryKeys.pages(), queryFn: listPages, enabled });
 
-export function useInquiriesQuery(enabled = true) {
-	return useQuery({
-		queryKey: adminQueryKeys.inquiries(),
-		queryFn: () => listInquiries(),
-		enabled,
-	});
-}
+export const useRedirectsQuery = (enabled = true) =>
+	useQuery({ queryKey: adminQueryKeys.redirects(), queryFn: listRedirects, enabled });
 
-export function useInquiryDetailQuery(id: string | null) {
-	return useQuery({
-		queryKey: adminQueryKeys.inquiry(id ?? ''),
-		queryFn: () => getInquiry(id!),
-		enabled: Boolean(id),
-	});
-}
+export const useInquiriesQuery = (enabled = true) =>
+	useQuery({ queryKey: adminQueryKeys.inquiries(), queryFn: () => listInquiries(), enabled });
 
-export function useFailedInquiriesCountQuery(enabled: boolean) {
-	return useQuery({
+export const useInquiryDetailQuery = (id: string | null) =>
+	useQuery({ queryKey: adminQueryKeys.inquiry(id ?? ''), queryFn: () => getInquiry(id!), enabled: Boolean(id) });
+
+export const useFailedInquiriesCountQuery = (enabled: boolean) =>
+	useQuery({
 		queryKey: adminQueryKeys.failedInquiries(),
 		queryFn: async () => (await listInquiries({ emailStatus: 'failed' })).length,
 		enabled,
 	});
-}
 
 export function useLoginMutation() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: ({ email, password, turnstileToken }: { email: string; password: string; turnstileToken?: string }) =>
 			login(email, password, turnstileToken),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: adminQueryKeys.session() });
-		},
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: adminQueryKeys.session() }),
 	});
 }
 
@@ -128,10 +122,9 @@ export function useSaveWorkMutation() {
 		onSuccess: async (saved, vars) => {
 			queryClient.setQueryData<WorkContent[]>(adminQueryKeys.works(), (curr) => {
 				if (!curr) return [saved];
-				const clearSlot = saved.featuredSlot;
 				const next = curr.map((item) => {
 					if (item.id === saved.id) return saved;
-					if (clearSlot && item.featuredSlot === clearSlot) {
+					if (saved.featuredSlot && item.featuredSlot === saved.featuredSlot) {
 						return { ...item, featuredSlot: undefined };
 					}
 					return item;
@@ -146,39 +139,16 @@ export function useSaveWorkMutation() {
 	});
 }
 
-export function useReorderWorksMutation() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: (orderedIds: string[]) => reorderWorks(orderedIds),
-		onMutate: async (orderedIds) => {
-			await queryClient.cancelQueries({ queryKey: adminQueryKeys.works() });
-			const previous = queryClient.getQueryData<WorkContent[]>(adminQueryKeys.works());
-			if (previous) {
-				const byId = new Map(previous.map((w) => [w.id, w]));
-				const optimistic = orderedIds.map((id) => byId.get(id)).filter((w): w is WorkContent => Boolean(w));
-				queryClient.setQueryData<WorkContent[]>(adminQueryKeys.works(), optimistic);
-			}
-			return { previous };
-		},
-		onError: (_err, _vars, ctx) => {
-			if (ctx?.previous) {
-				queryClient.setQueryData(adminQueryKeys.works(), ctx.previous);
-			}
-		},
-		onSuccess: (saved) => {
-			queryClient.setQueryData<WorkContent[]>(adminQueryKeys.works(), saved);
-		},
-	});
-}
+export const useReorderWorksMutation = () =>
+	useOptimisticReorder<WorkContent>(adminQueryKeys.works(), (w) => w.id, reorderWorks);
 
 export function usePatchWorkShopMutation() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: ({ id, patch }: { id: string; patch: Parameters<typeof patchWorkShop>[1] }) =>
-			patchWorkShop(id, patch),
+		mutationFn: ({ id, patch }: { id: string; patch: Parameters<typeof patchWorkShop>[1] }) => patchWorkShop(id, patch),
 		onSuccess: (updated) => {
 			queryClient.setQueryData<WorkContent[]>(adminQueryKeys.works(), (curr) =>
-				curr ? curr.map((item) => (item.id === updated.id ? updated : item)) : [updated],
+				replaceItem(curr, (w) => w.id === updated.id, updated),
 			);
 		},
 	});
@@ -190,7 +160,7 @@ export function useSetWorkStatusMutation() {
 		mutationFn: ({ id, status }: { id: string; status: ContentLifecycleStatus }) => setWorkStatus(id, status),
 		onSuccess: (updated) => {
 			queryClient.setQueryData<WorkContent[]>(adminQueryKeys.works(), (curr) =>
-				curr ? curr.map((item) => (item.id === updated.id ? updated : item)) : [updated],
+				replaceItem(curr, (w) => w.id === updated.id, updated),
 			);
 		},
 	});
@@ -211,22 +181,12 @@ export function useDeleteRedirectMutation() {
 export function useSaveExhibitionMutation() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: ({
-			isEdit,
-			slug,
-			payload,
-		}: {
-			isEdit: boolean;
-			slug?: string;
-			payload: Partial<ExhibitionContent>;
-		}) => (isEdit && slug ? updateExhibition(slug, payload) : createExhibition(payload)),
+		mutationFn: ({ isEdit, slug, payload }: { isEdit: boolean; slug?: string; payload: Partial<ExhibitionContent> }) =>
+			isEdit && slug ? updateExhibition(slug, payload) : createExhibition(payload),
 		onSuccess: async (saved, vars) => {
-			queryClient.setQueryData<ExhibitionContent[]>(adminQueryKeys.exhibitions(), (curr) => {
-				if (!curr) return [saved];
-				return vars.isEdit
-					? curr.map((item) => (item.slug === saved.slug ? saved : item))
-					: [...curr, saved];
-			});
+			queryClient.setQueryData<ExhibitionContent[]>(adminQueryKeys.exhibitions(), (curr) =>
+				vars.isEdit || !curr ? replaceItem(curr, (e) => e.slug === saved.slug, saved) : [...curr, saved],
+			);
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: adminQueryKeys.exhibitions() }),
 				queryClient.invalidateQueries({ queryKey: adminQueryKeys.redirects() }),
@@ -235,41 +195,16 @@ export function useSaveExhibitionMutation() {
 	});
 }
 
-export function useReorderExhibitionsMutation() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: (orderedSlugs: string[]) => reorderExhibitions(orderedSlugs),
-		onMutate: async (orderedSlugs) => {
-			await queryClient.cancelQueries({ queryKey: adminQueryKeys.exhibitions() });
-			const previous = queryClient.getQueryData<ExhibitionContent[]>(adminQueryKeys.exhibitions());
-			if (previous) {
-				const bySlug = new Map(previous.map((e) => [e.slug, e]));
-				const optimistic = orderedSlugs
-					.map((slug) => bySlug.get(slug))
-					.filter((e): e is ExhibitionContent => Boolean(e));
-				queryClient.setQueryData<ExhibitionContent[]>(adminQueryKeys.exhibitions(), optimistic);
-			}
-			return { previous };
-		},
-		onError: (_err, _vars, ctx) => {
-			if (ctx?.previous) {
-				queryClient.setQueryData(adminQueryKeys.exhibitions(), ctx.previous);
-			}
-		},
-		onSuccess: (saved) => {
-			queryClient.setQueryData<ExhibitionContent[]>(adminQueryKeys.exhibitions(), saved);
-		},
-	});
-}
+export const useReorderExhibitionsMutation = () =>
+	useOptimisticReorder<ExhibitionContent>(adminQueryKeys.exhibitions(), (e) => e.slug, reorderExhibitions);
 
 export function useSetExhibitionStatusMutation() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: ({ slug, status }: { slug: string; status: ContentLifecycleStatus }) =>
-			setExhibitionStatus(slug, status),
+		mutationFn: ({ slug, status }: { slug: string; status: ContentLifecycleStatus }) => setExhibitionStatus(slug, status),
 		onSuccess: (updated) => {
 			queryClient.setQueryData<ExhibitionContent[]>(adminQueryKeys.exhibitions(), (curr) =>
-				curr ? curr.map((item) => (item.slug === updated.slug ? updated : item)) : [updated],
+				replaceItem(curr, (e) => e.slug === updated.slug, updated),
 			);
 		},
 	});
@@ -279,9 +214,7 @@ export function useSavePageMutation() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: ({ key, content }: { key: AdminPageKey; content: unknown }) => savePage(key, content),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: adminQueryKeys.pages() });
-		},
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: adminQueryKeys.pages() }),
 	});
 }
 
@@ -289,9 +222,7 @@ export function useSavePageDraftMutation() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: ({ key, content }: { key: AdminPageKey; content: unknown }) => savePageDraft(key, content),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: adminQueryKeys.pages() });
-		},
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: adminQueryKeys.pages() }),
 	});
 }
 
@@ -299,25 +230,18 @@ export function useDiscardPageDraftMutation() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: (key: AdminPageKey) => discardPageDraft(key),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: adminQueryKeys.pages() });
-		},
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: adminQueryKeys.pages() }),
 	});
 }
 
 export function useUpdateInquiryMutation() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: ({
-			id,
-			patch,
-		}: {
-			id: string;
-			patch: { workflowStatus?: InquiryRecord['workflowStatus']; adminNotes?: string };
-		}) => updateInquiry(id, patch),
+		mutationFn: ({ id, patch }: { id: string; patch: { workflowStatus?: InquiryRecord['workflowStatus']; adminNotes?: string } }) =>
+			updateInquiry(id, patch),
 		onSuccess: (updated) => {
 			queryClient.setQueryData<InquiryRecord[]>(adminQueryKeys.inquiries(), (curr) =>
-				curr ? curr.map((x) => (x.id === updated.id ? updated : x)) : [updated],
+				replaceItem(curr, (x) => x.id === updated.id, updated),
 			);
 			queryClient.setQueryData(adminQueryKeys.inquiry(updated.id), updated);
 		},
@@ -356,11 +280,10 @@ export function usePurgeExpiredInquiriesMutation() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: () => purgeExpiredInquiries(),
-		onSuccess: async () => {
-			await Promise.all([
+		onSuccess: () =>
+			Promise.all([
 				queryClient.invalidateQueries({ queryKey: adminQueryKeys.inquiries() }),
 				queryClient.invalidateQueries({ queryKey: adminQueryKeys.failedInquiries() }),
-			]);
-		},
+			]),
 	});
 }

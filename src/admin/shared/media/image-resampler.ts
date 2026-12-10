@@ -1,4 +1,4 @@
-export const RESPONSIVE_WIDTHS = [360, 640, 960, 1280, 1600] as const;
+const RESPONSIVE_WIDTHS = [360, 640, 960, 1280, 1600] as const;
 
 export type RawImageBuffer = {
 	width: number;

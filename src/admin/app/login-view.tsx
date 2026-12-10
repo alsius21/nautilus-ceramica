@@ -1,14 +1,26 @@
 import React from 'react';
 import { useForm } from 'react-hook-form';
+import * as v from 'valibot';
+import { valibotResolver } from '../lib/valibot-resolver';
 import { useLoginMutation } from '../queries/cms';
-import { valibotResolver } from '../shared/forms/valibot-resolver';
 import { Alert } from '../ui/alert';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
-import { loginFormSchema, type LoginFormValues } from './login-schema';
+
+const loginFormSchema = v.object({
+	email: v.pipe(
+		v.string(),
+		v.trim(),
+		v.minLength(1, 'Cal indicar el correu.'),
+		v.email('Cal indicar un correu vàlid.'),
+	),
+	password: v.pipe(v.string(), v.minLength(1, 'Cal indicar la contrasenya.')),
+});
+
+type LoginFormValues = v.InferOutput<typeof loginFormSchema>;
 
 export function LoginView({
 	methods,
@@ -54,26 +66,14 @@ export function LoginView({
 						<form className="space-y-4" onSubmit={submit}>
 							<div className="space-y-1.5">
 								<Label htmlFor="login-email">Correu</Label>
-								<Input
-									id="login-email"
-									type="email"
-									autoComplete="email"
-									required
-									{...register('email')}
-								/>
+								<Input id="login-email" type="email" autoComplete="email" required {...register('email')} />
 								{errors.email?.message && (
 									<p className="text-xs text-status-error-ink m-0" role="alert">{errors.email.message}</p>
 								)}
 							</div>
 							<div className="space-y-1.5">
 								<Label htmlFor="login-password">Contrasenya</Label>
-								<Input
-									id="login-password"
-									type="password"
-									autoComplete="current-password"
-									required
-									{...register('password')}
-								/>
+								<Input id="login-password" type="password" autoComplete="current-password" required {...register('password')} />
 								{errors.password?.message && (
 									<p className="text-xs text-status-error-ink m-0" role="alert">{errors.password.message}</p>
 								)}

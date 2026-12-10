@@ -3,10 +3,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { AboutContent, CookiesContent, HomeContent, LegalContent, SiteSnapshot, StudioSettings } from '@/lib/content';
 import type { Locale } from '@/i18n';
 import type { AdminPageKey } from '../../lib/api';
-import { LOCALE_NAMES, LOCALES } from '../../lib/constants';
-import { focusFieldByKey } from '../../lib/dom';
 import { useAdminSnapshot } from '../../lib/use-admin-snapshot';
 import { useWorkspaceViewMode } from '../../lib/use-workspace-view-mode';
+import { focusFieldByKey, LOCALE_NAMES, LOCALES, omitKey } from '../../lib/utils';
 import { adminQueryKeys } from '../../queries/client';
 import {
 	useDiscardPageDraftMutation,
@@ -61,14 +60,7 @@ export function PagesPanel() {
 	const setDraft = (next: unknown) => {
 		setDraftOverrides((curr) => ({ ...curr, [selectedKey]: next }));
 	};
-	const clearOverride = (key: AdminPageKey) => {
-		setDraftOverrides((curr) => {
-			if (!(key in curr)) return curr;
-			const copy = { ...curr };
-			delete copy[key];
-			return copy;
-		});
-	};
+	const clearOverride = (key: AdminPageKey) => setDraftOverrides((curr) => omitKey(curr, key));
 
 	const selectPage = (key: AdminPageKey) => {
 		setSelectedKey(key);

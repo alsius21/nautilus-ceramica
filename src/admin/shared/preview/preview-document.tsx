@@ -4,9 +4,7 @@ import { ContentProvider, type ContentImage, type ImageUrlTarget } from '@/lib/c
 import { resolveRoute } from '@/routes';
 import { PreviewCanvas } from './preview-canvas';
 import { readEditableText, resolvePlaceholderDataUri } from './preview-dom-utils';
-import { postParent, previewSyncStore } from './preview-sync-store';
-import type { SyncState } from './preview-types';
-import { RouterSync } from './router-sync';
+import { postParent, previewSyncStore, type SyncState } from './preview-sync-store';
 
 export function PreviewDocument({ sync }: { sync: SyncState }) {
 	const [domGeneration, setDomGeneration] = useState(0);
@@ -174,7 +172,6 @@ export function PreviewDocument({ sync }: { sync: SyncState }) {
 			<div key={domGeneration}>
 				<ContentProvider snapshot={sync.snapshot} resolveImageUrl={resolveImageUrl}>
 					<MemoryRouter initialEntries={initialEntries}>
-						<RouterSync pathname={sync.pathname} />
 						<PreviewCanvas sync={sync} domGeneration={domGeneration} savedScrollRef={savedScrollRef} />
 					</MemoryRouter>
 				</ContentProvider>

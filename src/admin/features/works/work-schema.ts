@@ -1,9 +1,9 @@
 import * as v from 'valibot';
 import type { ContentLifecycleStatus, FeaturedSlot, ShopStatus, WorkContent } from '@/lib/content';
-import { slugifyClient } from '../../lib/slug';
+import { slugifyClient } from '../../lib/utils';
 import { finalizePhotosForSave, type EditablePhoto } from '../../shared/media/image-manager';
 
-export const WORK_DRAFT_PLACEHOLDER_SVG =
+const WORK_DRAFT_PLACEHOLDER_SVG =
 	"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='1200'%3E%3Crect width='100%25' height='100%25' fill='%23d7d9ce'/%3E%3C/svg%3E";
 
 export const workFormSchema = v.object({
@@ -33,10 +33,7 @@ export const workFormSchema = v.object({
 	price: v.pipe(
 		v.string(),
 		v.trim(),
-		v.check(
-			(s) => s === '' || (/^\d+$/.test(s) && Number(s) >= 0),
-			'El preu ha de ser un enter positiu.',
-		),
+		v.check((s) => s === '' || (/^\d+$/.test(s) && Number(s) >= 0), 'El preu ha de ser un enter positiu.'),
 	),
 	dimensions: v.string(),
 });
@@ -82,32 +79,22 @@ export function buildWorkDraftPreview({
 	photos: EditablePhoto[];
 	work?: WorkContent;
 }): { draftWork: WorkContent; blobUrlMap: Record<string, string> } {
-	const titleCa = values.titleCa ?? '';
-	const titleEs = values.titleEs ?? '';
-	const titleEn = values.titleEn ?? '';
-	const descCa = values.descCa ?? '';
-	const descEs = values.descEs ?? '';
-	const descEn = values.descEn ?? '';
-	const metaCa = values.metaCa ?? '';
-	const metaEs = values.metaEs ?? '';
-	const metaEn = values.metaEn ?? '';
-	const slugCa = values.slugCa ?? '';
-	const slugEs = values.slugEs ?? '';
-	const slugEn = values.slugEn ?? '';
-	const price = values.price ?? '';
-
-	const fallbackCa = titleCa.trim() || 'Nova peça';
-	const resolvedId = work?.id ?? (slugifyClient(slugCa || fallbackCa) || 'nova-peca');
-	const resolvedSlugCa = slugifyClient(slugCa || fallbackCa) || resolvedId;
+	const tCa = (values.titleCa ?? '').trim();
+	const tEs = (values.titleEs ?? '').trim();
+	const tEn = (values.titleEn ?? '').trim();
+	const dCa = (values.descCa ?? '').trim();
+	const dEs = (values.descEs ?? '').trim();
+	const dEn = (values.descEn ?? '').trim();
+	const fallbackCa = tCa || 'Nova peça';
+	const resolvedId = work?.id ?? (slugifyClient((values.slugCa ?? '') || fallbackCa) || 'nova-peca');
+	const resolvedSlugCa = slugifyClient((values.slugCa ?? '') || fallbackCa) || resolvedId;
 	const blobs: Record<string, string> = {};
 
 	const draftImages =
 		photos.length > 0
 			? photos.map((p, idx) => {
 					const file = p.existing?.file ?? `works/${resolvedId}/draft-${idx}`;
-					if (!p.existing || p.variants) {
-						blobs[file] = p.previewUrl;
-					}
+					if (!p.existing || p.variants) blobs[file] = p.previewUrl;
 					return {
 						file,
 						width: p.variants?.width ?? p.existing?.width ?? 1200,
@@ -120,20 +107,19 @@ export function buildWorkDraftPreview({
 						variants: p.variants ? undefined : p.existing?.variants,
 						alt: {
 							ca: p.alt.ca.trim() || fallbackCa,
-							es: p.alt.es.trim() || titleEs.trim() || fallbackCa,
-							en: p.alt.en.trim() || titleEn.trim() || fallbackCa,
+							es: p.alt.es.trim() || tEs || fallbackCa,
+							en: p.alt.en.trim() || tEn || fallbackCa,
 						},
 					};
 				})
-			: [
-					(() => {
-						const file = `works/${resolvedId}/draft-0`;
-						blobs[file] = WORK_DRAFT_PLACEHOLDER_SVG;
-						return { file, width: 1200, height: 1200, alt: { ca: fallbackCa, es: fallbackCa, en: fallbackCa } };
-					})(),
-				];
+			: [(() => {
+					const file = `works/${resolvedId}/draft-0`;
+					blobs[file] = WORK_DRAFT_PLACEHOLDER_SVG;
+					return { file, width: 1200, height: 1200, alt: { ca: fallbackCa, es: fallbackCa, en: fallbackCa } };
+				})()];
 
-	const parsedPrice = price.trim() !== '' ? Number(price.trim()) : undefined;
+	const priceTrim = (values.price ?? '').trim();
+	const parsedPrice = priceTrim !== '' ? Number(priceTrim) : undefined;
 
 	const draftWork: WorkContent = {
 		id: resolvedId,
@@ -142,23 +128,15 @@ export function buildWorkDraftPreview({
 		featuredSlot: (values.featuredSlot || undefined) as FeaturedSlot | undefined,
 		slugs: {
 			ca: resolvedSlugCa,
-			es: slugifyClient(slugEs) || resolvedSlugCa,
-			en: slugifyClient(slugEn) || resolvedSlugCa,
+			es: slugifyClient(values.slugEs ?? '') || resolvedSlugCa,
+			en: slugifyClient(values.slugEn ?? '') || resolvedSlugCa,
 		},
-		title: {
-			ca: titleCa.trim() || fallbackCa,
-			es: titleEs.trim() || titleCa.trim() || fallbackCa,
-			en: titleEn.trim() || titleCa.trim() || fallbackCa,
-		},
-		description: {
-			ca: descCa.trim() || fallbackCa,
-			es: descEs.trim() || descCa.trim() || fallbackCa,
-			en: descEn.trim() || descCa.trim() || fallbackCa,
-		},
+		title: { ca: fallbackCa, es: tEs || fallbackCa, en: tEn || fallbackCa },
+		description: { ca: dCa || fallbackCa, es: dEs || dCa || fallbackCa, en: dEn || dCa || fallbackCa },
 		meta: {
-			ca: metaCa.trim() || descCa.trim().slice(0, 158),
-			es: metaEs.trim() || (descEs.trim() || descCa.trim()).slice(0, 158),
-			en: metaEn.trim() || (descEn.trim() || descCa.trim()).slice(0, 158),
+			ca: (values.metaCa ?? '').trim() || dCa.slice(0, 158),
+			es: (values.metaEs ?? '').trim() || (dEs || dCa).slice(0, 158),
+			en: (values.metaEn ?? '').trim() || (dEn || dCa).slice(0, 158),
 		},
 		made: values.made,
 		madeAt: values.madeAt.trim() || undefined,
@@ -213,11 +191,7 @@ export async function buildWorkPayload({
 		},
 		meta:
 			values.metaCa.trim() || values.metaEs.trim() || values.metaEn.trim()
-				? {
-						ca: values.metaCa.trim(),
-						es: values.metaEs.trim(),
-						en: values.metaEn.trim(),
-					}
+				? { ca: values.metaCa.trim(), es: values.metaEs.trim(), en: values.metaEn.trim() }
 				: undefined,
 		slugs: {
 			ca: slugifyClient(values.slugCa || values.titleCa),

@@ -1,6 +1,6 @@
 import React from 'react';
 import type { StudioSettings } from '@/lib/content';
-import { LOCALE_NAMES, LOCALES } from '../../lib/constants';
+import { LOCALE_NAMES, LOCALES } from '../../lib/utils';
 import { Checkbox, CheckboxRow } from '../../ui/checkbox';
 import { PageTextField } from './page-text-field';
 

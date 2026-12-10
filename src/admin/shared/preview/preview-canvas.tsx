@@ -1,11 +1,12 @@
 import React, { useCallback } from 'react';
-import { useLocation } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 import App from '@/app';
 import { resolveRoute } from '@/routes';
 import { applyBackofficeRegions } from './backoffice-overlays';
 import { clearOverlays } from './preview-dom-utils';
-import type { SyncState } from './preview-types';
-import { applyStudioOverlays } from './studio-overlays';
+import type { SyncState } from './preview-sync-store';
+import { applyStudioCollectionOverlays } from './studio-collection-overlays';
+import { applyStudioTextOverlays } from './studio-text-overlays';
 
 export function PreviewCanvas({
 	sync,
@@ -28,10 +29,18 @@ export function PreviewCanvas({
 			const controller = new AbortController();
 			const id = window.requestAnimationFrame(() => {
 				clearOverlays(rootEl);
+				const route = resolveRoute(sync.pathname, sync.snapshot);
 				if (sync.mode === 'studio') {
-					applyStudioOverlays(rootEl, sync, controller.signal);
+					const editMode = Boolean(sync.editMode);
+					const reorderMode = Boolean(sync.reorderMode);
+					if (editMode && !reorderMode) {
+						applyStudioTextOverlays(rootEl, sync, route, controller.signal);
+					}
+					const isCollection = route.kind === 'gallery' || route.kind === 'shop' || route.kind === 'exhibitions';
+					if (isCollection && (editMode || reorderMode)) {
+						applyStudioCollectionOverlays(rootEl, sync, route, controller.signal);
+					}
 				} else if (sync.interactive) {
-					const route = resolveRoute(sync.pathname, sync.snapshot);
 					applyBackofficeRegions(rootEl, route, sync.activeField);
 				}
 			});
@@ -44,8 +53,11 @@ export function PreviewCanvas({
 	);
 
 	return (
-		<div ref={canvasRef}>
-			<App />
-		</div>
+		<>
+			{location.pathname !== sync.pathname && <Navigate to={sync.pathname} replace />}
+			<div ref={canvasRef}>
+				<App />
+			</div>
+		</>
 	);
 }

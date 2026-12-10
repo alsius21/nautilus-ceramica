@@ -13,16 +13,14 @@ import {
 } from '@/lib/content';
 import { localeUrl, resolveRoute, type Route } from '@/routes';
 import type { AdminPageKey, EditorialPagesMap, SlugRedirectEntry } from '../../lib/api';
-import type { BackofficeTab } from '../../lib/constants';
-import { slugifyClient } from '../../lib/slug';
+import { slugifyClient } from '../../lib/utils';
 import type { EditablePhoto } from '../../shared/media/image-manager';
-import type { PreviewExhibitionMeta, PreviewWorkMeta } from '../../shared/preview/preview-types';
+import type { PreviewExhibitionMeta, PreviewWorkMeta } from '../../shared/preview/preview-sync-store';
 import { analyzeEditorialPageSeo, analyzeExhibitionSeo, analyzeWorkSeo, toAuditImages } from '../../shared/seo/seo-analyzer';
 import type { SeoAuditReport } from '../../shared/seo/seo-rules';
 import { makePlaceholderDraftImage } from './studio-templates';
 import type { PreviewViewport } from './studio-reducer';
 
-export type { BackofficeTab };
 export type EditablePageKey = Exclude<AdminPageKey, 'studio'>;
 export type DraftPagesState = {
 	home: Record<Locale, HomeContent>;

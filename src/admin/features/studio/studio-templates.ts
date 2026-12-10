@@ -15,7 +15,7 @@ import type { AdminPageKey } from '../../lib/api';
 
 export type WorkTemplateId = 'gallery' | 'shop' | 'featured' | 'wide-square';
 
-export type WorkTemplateSpec = {
+type WorkTemplateSpec = {
 	id: WorkTemplateId;
 	label: string;
 	summary: string;
@@ -57,7 +57,6 @@ export const WORK_TEMPLATES: readonly WorkTemplateSpec[] = [
 ];
 
 export const NEW_WORK_TEMP_ID = '__new_work__';
-export const NEW_EXHIBITION_TEMP_SLUG = '__new_exhibition__';
 
 function nextUniqueWorkSlug(existingWorks: readonly WorkContent[], base = 'nova-peca'): string {
 	const used = new Set<string>();
@@ -188,13 +187,6 @@ export function makePlaceholderDraftImage(label = 'Sense fotografia', wide = fal
 		height,
 		alt: localized(safeLabel || 'Esborrany', safeLabel || 'Borrador', safeLabel || 'Draft'),
 	};
-}
-
-export function resolvePlaceholderDataUri(image: ContentImage): string | undefined {
-	if (typeof image.r2Key === 'string' && image.r2Key.startsWith('__placeholder__:')) {
-		return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(image.r2Key.slice('__placeholder__:'.length))}`;
-	}
-	return undefined;
 }
 
 function parseLocaleField(fieldKey: string): { base: string; locale?: Locale } {

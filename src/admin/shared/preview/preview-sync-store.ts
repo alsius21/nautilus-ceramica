@@ -1,6 +1,38 @@
-import { defaultSnapshot } from '@/lib/content';
+import { defaultSnapshot, type ContentLifecycleStatus, type FeaturedSlot, type SiteSnapshot } from '@/lib/content';
 import { getActiveTheme, subscribeToTheme, themeChangeEvent } from '@/theme';
-import type { PreviewSyncPayload, SyncState } from './preview-types';
+
+export type PreviewWorkMeta = {
+	status: ContentLifecycleStatus;
+	showInGallery: boolean;
+	shopAvailable: boolean;
+	featuredSlot?: FeaturedSlot;
+};
+
+export type PreviewExhibitionMeta = {
+	status: ContentLifecycleStatus;
+};
+
+export type PreviewSyncPayload = {
+	type: 'NAUTILUS_PREVIEW_SYNC';
+	snapshot: SiteSnapshot;
+	pathname: string;
+	theme: 'light' | 'dark';
+	interactive: boolean;
+	activeField?: string | null;
+	blobUrlMap?: Record<string, string>;
+	publicSiteOrigin?: string;
+	mode?: 'preview' | 'studio';
+	editMode?: boolean;
+	reorderMode?: boolean;
+	showHidden?: boolean;
+	selectedEntityId?: string | null;
+	workMeta?: Record<string, PreviewWorkMeta>;
+	exhibitionMeta?: Record<string, PreviewExhibitionMeta>;
+	isNewEntity?: boolean;
+	hasZeroRealPhotos?: boolean;
+};
+
+export type SyncState = Omit<PreviewSyncPayload, 'type'>;
 
 export function postParent(payload: Record<string, unknown>) {
 	window.parent?.postMessage(payload, window.location.origin);
@@ -25,11 +57,8 @@ export const previewSyncStore = (() => {
 		}
 		if (next.mode === 'studio') {
 			root.dataset.studioMode = 'true';
-			if (next.isNewEntity) {
-				root.dataset.studioNewEntity = 'true';
-			} else {
-				delete root.dataset.studioNewEntity;
-			}
+			if (next.isNewEntity) root.dataset.studioNewEntity = 'true';
+			else delete root.dataset.studioNewEntity;
 		} else {
 			delete root.dataset.studioMode;
 			delete root.dataset.studioNewEntity;
@@ -102,9 +131,7 @@ export const previewSyncStore = (() => {
 				}
 			};
 		},
-		getSnapshot() {
-			return currentSync;
-		},
+		getSnapshot: () => currentSync,
 		setEditingField(field: string | null) {
 			editingField = field;
 		},

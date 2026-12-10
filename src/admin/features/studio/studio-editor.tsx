@@ -2,14 +2,14 @@ import React, { useCallback, useMemo, useReducer, useState } from 'react';
 import type { Locale } from '@/i18n';
 import type { ExhibitionContent, WorkContent } from '@/lib/content';
 import { resolveRoute } from '@/routes';
-import type { BackofficeTab } from '../../lib/constants';
+import type { BackofficeTab } from '../../lib/utils';
 import {
 	useExhibitionsQuery,
 	usePagesQuery,
 	useRedirectsQuery,
 	useWorksQuery,
 } from '../../queries/cms';
-import { StudioCanvasStage } from './studio-canvas-stage';
+import { cn } from '../../ui/utils';
 import { StudioDetailsDrawer } from './studio-details-drawer';
 import { StudioDock } from './studio-dock';
 import { StudioExtraToolbar } from './studio-extra-toolbar';
@@ -76,90 +76,44 @@ export function StudioEditor({
 		onSavedPath: setActivePath,
 		onRequirePhotos: () => dispatch({ type: 'OPEN_OVERLAY', overlay: { kind: 'photos' } }),
 	});
-
-	const actions = useStudioActions({
-		drafts,
-		locale,
-		dispatch,
-		setActivePath,
-		setBanner,
-	});
-
+	const actions = useStudioActions({ drafts, locale, dispatch, setActivePath, setBanner });
 	const editMode = ui.canvasMode !== 'browse';
 	const reorderMode = ui.canvasMode === 'reorder';
 
 	const { blobUrlMap, previewSnapshot, workMeta, exhibitionMeta } = useMemo(
-		() =>
-			buildStudioPreviewData({
-				allWorks: drafts.allWorks,
-				allExhibitions: drafts.allExhibitions,
-				photosByKey: drafts.photosByKey,
-				editMode,
-				showHidden: ui.showHidden,
-				activePath,
-				locale,
-				draftPages: drafts.draftPages,
-				pagesMap,
-			}),
+		() => buildStudioPreviewData({ allWorks: drafts.allWorks, allExhibitions: drafts.allExhibitions, photosByKey: drafts.photosByKey, editMode, showHidden: ui.showHidden, activePath, locale, draftPages: drafts.draftPages, pagesMap }),
 		[drafts.allWorks, drafts.allExhibitions, drafts.photosByKey, editMode, ui.showHidden, activePath, locale, drafts.draftPages, pagesMap],
 	);
 
 	const activeRoute = useMemo(() => resolveRoute(activePath, previewSnapshot), [activePath, previewSnapshot]);
 	const activePageKey = useMemo(() => pageKeyFromRoute(activeRoute.kind), [activeRoute.kind]);
-
-	const activeWork = useMemo(() => {
-		if (activeRoute.kind !== 'work' && activeRoute.kind !== 'shopWork') return null;
-		return drafts.allWorks.find((w) => w.id === activeRoute.work.id) ?? null;
-	}, [activeRoute, drafts.allWorks]);
-
-	const activeExhibition = useMemo(() => {
-		if (activeRoute.kind !== 'exhibition') return null;
-		return drafts.allExhibitions.find((e) => e.slug === activeRoute.exhibition.slug) ?? null;
-	}, [activeRoute, drafts.allExhibitions]);
+	const activeWork = useMemo(
+		() => (activeRoute.kind === 'work' || activeRoute.kind === 'shopWork' ? drafts.allWorks.find((w) => w.id === activeRoute.work.id) ?? null : null),
+		[activeRoute, drafts.allWorks],
+	);
+	const activeExhibition = useMemo(
+		() => (activeRoute.kind === 'exhibition' ? drafts.allExhibitions.find((e) => e.slug === activeRoute.exhibition.slug) ?? null : null),
+		[activeRoute, drafts.allExhibitions],
+	);
 
 	const isNewExhibition = Boolean(drafts.newExhibitionDraft && activeExhibition?.slug === drafts.newExhibitionDraft.slug);
 	const isNewEntity = Boolean((activeWork && activeWork.id === NEW_WORK_TEMP_ID) || isNewExhibition);
 
 	const hasZeroRealPhotos = useMemo(() => {
-		if (activeWork) {
-			const edited = drafts.photosByKey[`work:${activeWork.id}`];
-			return (edited ? edited.length : activeWork.images.length) === 0;
-		}
-		if (activeExhibition) {
-			const edited = drafts.photosByKey[`exhibition:${activeExhibition.slug}`];
-			return (edited ? edited.length : activeExhibition.images.length) === 0;
-		}
+		if (activeWork) return (drafts.photosByKey[`work:${activeWork.id}`]?.length ?? activeWork.images.length) === 0;
+		if (activeExhibition) return (drafts.photosByKey[`exhibition:${activeExhibition.slug}`]?.length ?? activeExhibition.images.length) === 0;
 		return false;
 	}, [activeWork, activeExhibition, drafts.photosByKey]);
 
 	const activeHasDirtyOrDraft = useMemo(
-		() =>
-			computeHasDirtyOrDraft({
-				activeWork,
-				activeExhibition,
-				isNewExhibition,
-				newWorkTempId: NEW_WORK_TEMP_ID,
-				workDrafts: drafts.workDrafts,
-				exhibitionDrafts: drafts.exhibitionDrafts,
-				photosByKey: drafts.photosByKey,
-				activePageKey,
-				pageDraftOverrides: drafts.pageDraftOverrides,
-				pagesMap,
-			}),
+		() => computeHasDirtyOrDraft({ activeWork, activeExhibition, isNewExhibition, newWorkTempId: NEW_WORK_TEMP_ID, workDrafts: drafts.workDrafts, exhibitionDrafts: drafts.exhibitionDrafts, photosByKey: drafts.photosByKey, activePageKey, pageDraftOverrides: drafts.pageDraftOverrides, pagesMap }),
 		[activeWork, activeExhibition, isNewExhibition, drafts.workDrafts, drafts.exhibitionDrafts, drafts.photosByKey, activePageKey, drafts.pageDraftOverrides, pagesMap],
 	);
 
 	const switchLocale = useCallback(
 		(nextLocale: Locale) => {
 			setLocale(nextLocale);
-			setActivePath(
-				resolveLocaleSwitchPath({
-					nextLocale,
-					activeWork,
-					activeExhibition,
-					activeRouteKind: activeRoute.kind,
-				}),
-			);
+			setActivePath(resolveLocaleSwitchPath({ nextLocale, activeWork, activeExhibition, activeRouteKind: activeRoute.kind }));
 		},
 		[activeWork, activeExhibition, activeRoute.kind],
 	);
@@ -216,29 +170,13 @@ export function StudioEditor({
 	);
 
 	const seoReport = useMemo(
-		() =>
-			computeStudioSeoReport({
-				activeWork,
-				activeExhibition,
-				activePageKey,
-				activePhotos,
-				activeRoute,
-				works: drafts.works,
-				exhibitions: drafts.exhibitions,
-				redirects,
-				draftPages: drafts.draftPages,
-				publicSiteOrigin,
-			}),
+		() => computeStudioSeoReport({ activeWork, activeExhibition, activePageKey, activePhotos, activeRoute, works: drafts.works, exhibitions: drafts.exhibitions, redirects, draftPages: drafts.draftPages, publicSiteOrigin }),
 		[activeWork, activeExhibition, activePageKey, activePhotos, activeRoute, drafts.works, drafts.exhibitions, redirects, drafts.draftPages, publicSiteOrigin],
 	);
 
-	const patchCurrentWork = useCallback(
-		(updater: (curr: WorkContent) => WorkContent) => drafts.patchWork(activeWork, updater),
-		[drafts, activeWork],
-	);
+	const patchCurrentWork = useCallback((updater: (curr: WorkContent) => WorkContent) => drafts.patchWork(activeWork, updater), [drafts, activeWork]);
 	const patchCurrentExhibition = useCallback(
-		(updater: (curr: ExhibitionContent) => ExhibitionContent) =>
-			drafts.patchExhibition(activeExhibition, isNewExhibition, updater),
+		(updater: (curr: ExhibitionContent) => ExhibitionContent) => drafts.patchExhibition(activeExhibition, isNewExhibition, updater),
 		[drafts, activeExhibition, isNewExhibition],
 	);
 
@@ -247,12 +185,36 @@ export function StudioEditor({
 
 	return (
 		<div className="fixed inset-0 w-screen h-dvh overflow-hidden bg-background text-foreground">
-			<StudioCanvasStage
-				stageRef={stageRef}
-				iframeRef={iframeRef}
-				frame={frame}
-				onLoad={markIframeLoaded}
-			/>
+			<div
+				ref={stageRef}
+				className={cn(
+					'w-full h-full overflow-hidden',
+					frame.isDevicePreview && 'grid place-items-center bg-muted p-4 pb-24',
+				)}
+			>
+				<div
+					className={cn(
+						'overflow-hidden',
+						frame.isDevicePreview
+							? 'rounded-xl border border-border bg-[#eee9e1] shadow-2xl'
+							: 'w-full h-full border-0 rounded-none bg-[#eee9e1]',
+					)}
+					style={frame.isDevicePreview ? { width: frame.scaledW, height: frame.scaledH } : undefined}
+				>
+					<iframe
+						ref={iframeRef}
+						src="/preview.html"
+						title="Editor visual en directe de la pàgina"
+						className="studio-canvas-iframe"
+						onLoad={markIframeLoaded}
+						style={
+							frame.isDevicePreview
+								? { width: frame.deviceW, height: frame.deviceH, transform: `scale(${frame.scale})` }
+								: { width: '100%', height: '100%', transform: 'none' }
+						}
+					/>
+				</div>
+			</div>
 
 			<StudioFloatingStatus
 				isDevicePreview={frame.isDevicePreview}

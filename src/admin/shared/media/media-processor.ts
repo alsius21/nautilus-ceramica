@@ -1,9 +1,9 @@
 import { computeResponsiveWidths, lanczosResizeRaw, type RawImageBuffer } from './image-resampler';
 import type { WorkerProcessResponse, WorkerVariantPayload } from './media-worker';
 
-export type NormalizedCropRect = { x: number; y: number; w: number; h: number };
+type NormalizedCropRect = { x: number; y: number; w: number; h: number };
 
-export type ProcessedVariant = WorkerVariantPayload;
+type ProcessedVariant = WorkerVariantPayload;
 
 export type ProcessedMediaVariants = {
 	fullBlob: Blob;

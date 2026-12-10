@@ -1,7 +1,6 @@
 import type { Route } from '@/routes';
 import { createEl, isFieldMultiline, setEditableAttr } from './preview-dom-utils';
-import { postParent } from './preview-sync-store';
-import type { SyncState } from './preview-types';
+import { postParent, type SyncState } from './preview-sync-store';
 
 export function applyStudioTextOverlays(
 	rootEl: HTMLElement,

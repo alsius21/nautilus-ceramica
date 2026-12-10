@@ -7,7 +7,7 @@ const OG_PAD_X = 48;
 const OG_PAD_Y = 32;
 const MAX_LANCZOS_SRC_SIDE = 3200;
 
-export type WorkerProcessRequest = {
+type WorkerProcessRequest = {
 	id: number;
 	bitmap: ImageBitmap;
 	sx: number;

@@ -27,20 +27,14 @@ import {
 
 export type { SeoAuditReport, SeoIssue, SeoLocaleSummary, SeoSeverity } from './seo-rules';
 
-function collectPeers(
-	snapshot: SiteSnapshot,
-	locale: Locale,
-	excludeKey: string,
-	origin: string,
-): SeoPeerEntry[] {
+function collectPeers(snapshot: SiteSnapshot, locale: Locale, excludeKey: string): SeoPeerEntry[] {
 	const peers: SeoPeerEntry[] = [];
 	const pushRoute = (key: string, label: string, pathname: string) => {
 		if (key === excludeKey) return;
 		const meta = metaFor(pathname, snapshot);
 		const brandName = snapshot.studio.brandName || 'nautilusceramica';
 		const fullTitle = meta.title ? `${meta.title} · ${brandName}` : brandName;
-		const description = meta.description ?? t(locale, 'meta.description');
-		peers.push({ id: key, label, title: fullTitle, description });
+		peers.push({ id: key, label, title: fullTitle, description: meta.description ?? t(locale, 'meta.description') });
 	};
 
 	const prefix = locale === 'ca' ? '' : `/${locale}`;
@@ -54,15 +48,24 @@ function collectPeers(
 
 	for (const work of snapshot.works) {
 		if ((work.status ?? 'published') !== 'published') continue;
-		const slug = getSlug(work, locale);
-		pushRoute(`work:${work.id}`, work.title[locale], `${prefix}/${t(locale, 'gallery.path')}/${slug}/`);
+		pushRoute(`work:${work.id}`, work.title[locale], `${prefix}/${t(locale, 'gallery.path')}/${getSlug(work, locale)}/`);
 	}
 	for (const ex of snapshot.exhibitions) {
 		if ((ex.status ?? 'published') !== 'published') continue;
 		pushRoute(`exhibition:${ex.slug}`, ex.title[locale], `${prefix}/${t(locale, 'exhibitions.path')}/${ex.slug}/`);
 	}
-	void origin;
 	return peers;
+}
+
+function renderAuditHead(code: Locale, pathname: string, snapshot: SiteSnapshot, origin: string) {
+	const meta = metaFor(pathname, snapshot);
+	meta.imageWidth = 1200;
+	meta.imageHeight = 630;
+	return {
+		meta,
+		headHtml: renderHead(meta, snapshot, origin),
+		url: pageUrl(code, meta.path, snapshot, origin),
+	};
 }
 
 export function analyzeWorkSeo({
@@ -77,11 +80,7 @@ export function analyzeWorkSeo({
 	origin = getPublicSiteOrigin(),
 }: {
 	work: WorkContent;
-	rawFields: {
-		title: Record<Locale, string>;
-		description: Record<Locale, string>;
-		meta: Record<Locale, string>;
-	};
+	rawFields: { title: Record<Locale, string>; description: Record<Locale, string>; meta: Record<Locale, string> };
 	images: SeoImageAuditInput[];
 	catalogWorks?: WorkContent[];
 	catalogExhibitions?: ExhibitionContent[];
@@ -90,13 +89,9 @@ export function analyzeWorkSeo({
 	routeMode?: 'gallery' | 'shop';
 	origin?: string;
 }): SeoAuditReport {
-	const mergedWorks = [
-		work,
-		...(catalogWorks.length > 0 ? catalogWorks : baseSnapshot.works).filter((item) => item.id !== work.id),
-	];
 	const snapshot: SiteSnapshot = {
 		...baseSnapshot,
-		works: mergedWorks,
+		works: [work, ...(catalogWorks.length > 0 ? catalogWorks : baseSnapshot.works).filter((item) => item.id !== work.id)],
 		exhibitions: catalogExhibitions.length > 0 ? catalogExhibitions : baseSnapshot.exhibitions,
 	};
 
@@ -108,24 +103,17 @@ export function analyzeWorkSeo({
 			routeMode === 'shop' && work.shop.available
 				? `${prefix}/${t(code, 'shop.path')}/${t(code, 'shop.article.path')}/${slug}/`
 				: `${prefix}/${t(code, 'gallery.path')}/${slug}/`;
-		const meta = metaFor(pathname, snapshot);
-		meta.imageWidth = 1200;
-		meta.imageHeight = 630;
-		const headHtml = renderHead(meta, snapshot, origin);
-		const url = pageUrl(code, meta.path, snapshot, origin);
-		const expectedSchemaType =
-			routeMode === 'shop' && work.shop.available && work.shop.price !== undefined ? 'Product' : 'VisualArtwork';
-
+		const { headHtml, url } = renderAuditHead(code, pathname, snapshot, origin);
 		localeInputs[code] = {
 			locale: code,
 			url,
 			headHtml,
-			expectedSchemaType,
+			expectedSchemaType: routeMode === 'shop' && work.shop.available && work.shop.price !== undefined ? 'Product' : 'VisualArtwork',
 			activeSlug: slug,
 			rawTitle: rawFields.title[code],
 			rawDescription: rawFields.description[code],
 			rawMeta: rawFields.meta[code],
-			peers: collectPeers(snapshot, code, `work:${work.id}`, origin),
+			peers: collectPeers(snapshot, code, `work:${work.id}`),
 		};
 	}
 
@@ -149,39 +137,23 @@ export function analyzeExhibitionSeo({
 	origin = getPublicSiteOrigin(),
 }: {
 	exhibition: ExhibitionContent;
-	rawFields: {
-		title: Record<Locale, string>;
-		description: Record<Locale, string>;
-		meta: Record<Locale, string>;
-	};
+	rawFields: { title: Record<Locale, string>; description: Record<Locale, string>; meta: Record<Locale, string> };
 	images: SeoImageAuditInput[];
 	catalogWorks?: WorkContent[];
 	catalogExhibitions?: ExhibitionContent[];
 	baseSnapshot?: SiteSnapshot;
 	origin?: string;
 }): SeoAuditReport {
-	const mergedExhibitions = [
-		exhibition,
-		...(catalogExhibitions.length > 0 ? catalogExhibitions : baseSnapshot.exhibitions).filter(
-			(item) => item.slug !== exhibition.slug,
-		),
-	];
 	const snapshot: SiteSnapshot = {
 		...baseSnapshot,
 		works: catalogWorks.length > 0 ? catalogWorks : baseSnapshot.works,
-		exhibitions: mergedExhibitions,
+		exhibitions: [exhibition, ...(catalogExhibitions.length > 0 ? catalogExhibitions : baseSnapshot.exhibitions).filter((i) => i.slug !== exhibition.slug)],
 	};
 
 	const localeInputs = {} as Record<Locale, SeoLocaleInput>;
 	for (const code of locales) {
 		const prefix = code === 'ca' ? '' : `/${code}`;
-		const pathname = `${prefix}/${t(code, 'exhibitions.path')}/${exhibition.slug}/`;
-		const meta = metaFor(pathname, snapshot);
-		meta.imageWidth = 1200;
-		meta.imageHeight = 630;
-		const headHtml = renderHead(meta, snapshot, origin);
-		const url = pageUrl(code, meta.path, snapshot, origin);
-
+		const { headHtml, url } = renderAuditHead(code, `${prefix}/${t(code, 'exhibitions.path')}/${exhibition.slug}/`, snapshot, origin);
 		localeInputs[code] = {
 			locale: code,
 			url,
@@ -191,7 +163,7 @@ export function analyzeExhibitionSeo({
 			rawTitle: rawFields.title[code],
 			rawDescription: rawFields.description[code],
 			rawMeta: rawFields.meta[code],
-			peers: collectPeers(snapshot, code, `exhibition:${exhibition.slug}`, origin),
+			peers: collectPeers(snapshot, code, `exhibition:${exhibition.slug}`),
 		};
 	}
 
@@ -219,13 +191,7 @@ export function analyzeEditorialPageSeo({
 	baseSnapshot?: SiteSnapshot;
 	origin?: string;
 }): SeoAuditReport {
-	const snapshot: SiteSnapshot = {
-		...baseSnapshot,
-		...(pageKey === 'home' ? { home: draftContent as Record<Locale, HomeContent> } : {}),
-		...(pageKey === 'about' ? { about: draftContent as Record<Locale, AboutContent> } : {}),
-		...(pageKey === 'legal' ? { legal: draftContent as Record<Locale, LegalContent> } : {}),
-		...(pageKey === 'cookies' ? { cookies: draftContent as Record<Locale, CookiesContent> } : {}),
-	};
+	const snapshot: SiteSnapshot = { ...baseSnapshot, [pageKey]: draftContent } as SiteSnapshot;
 
 	const localeInputs = {} as Record<Locale, SeoLocaleInput>;
 	for (const code of locales) {
@@ -238,12 +204,7 @@ export function analyzeEditorialPageSeo({
 					: pageKey === 'legal'
 						? `/${t(code, 'legal.path')}/`
 						: `/${t(code, 'cookie.path')}/`;
-		const pathname = `${prefix}${suffix}`;
-		const meta = metaFor(pathname, snapshot);
-		meta.imageWidth = 1200;
-		meta.imageHeight = 630;
-		const headHtml = renderHead(meta, snapshot, origin);
-		const url = pageUrl(code, meta.path, snapshot, origin);
+		const { meta, headHtml, url } = renderAuditHead(code, `${prefix}${suffix}`, snapshot, origin);
 
 		const titleVal =
 			pageKey === 'home'
@@ -270,7 +231,7 @@ export function analyzeEditorialPageSeo({
 			rawTitle: titleVal,
 			rawDescription: descVal,
 			rawMeta: descVal,
-			peers: collectPeers(snapshot, code, `page:${pageKey}`, origin),
+			peers: collectPeers(snapshot, code, `page:${pageKey}`),
 		};
 	}
 

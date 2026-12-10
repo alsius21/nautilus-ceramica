@@ -3,7 +3,7 @@ import { ExternalLink, Eye, LogOut, Moon, Sun, X } from 'lucide-react';
 import { t, type Locale } from '@/i18n';
 import { getSlug, type WorkContent } from '@/lib/content';
 import { localeUrl, type Route } from '@/routes';
-import { ViewportIcon } from '../../shared/preview/viewport-icon';
+import { ViewportIcon } from '../../ui/viewport-icon';
 import { Button, buttonVariants } from '../../ui/button';
 import { Card } from '../../ui/card';
 import { NativeSelect } from '../../ui/native-select';

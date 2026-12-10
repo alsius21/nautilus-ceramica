@@ -1,9 +1,9 @@
 import * as v from 'valibot';
 import type { ContentLifecycleStatus, ExhibitionContent } from '@/lib/content';
-import { slugifyClient } from '../../lib/slug';
+import { slugifyClient } from '../../lib/utils';
 import { finalizePhotosForSave, type EditablePhoto } from '../../shared/media/image-manager';
 
-export const EXHIBITION_DRAFT_PLACEHOLDER_SVG =
+const EXHIBITION_DRAFT_PLACEHOLDER_SVG =
 	"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='800'%3E%3Crect width='100%25' height='100%25' fill='%23d7d9ce'/%3E%3C/svg%3E";
 
 function isValidOptionalHttpUrl(raw: string): boolean {
@@ -19,10 +19,7 @@ function isValidOptionalHttpUrl(raw: string): boolean {
 
 export const exhibitionFormSchema = v.object({
 	slug: v.string(),
-	url: v.pipe(
-		v.string(),
-		v.check(isValidOptionalHttpUrl, 'L’enllaç extern ha de ser una URL http:// o https:// vàlida.'),
-	),
+	url: v.pipe(v.string(), v.check(isValidOptionalHttpUrl, 'L’enllaç extern ha de ser una URL http:// o https:// vàlida.')),
 	venueCa: v.pipe(v.string(), v.trim(), v.minLength(1, 'Cal indicar el lloc en català.')),
 	venueEs: v.string(),
 	venueEn: v.string(),
@@ -67,31 +64,22 @@ export function buildExhibitionDraftPreview({
 	photos: EditablePhoto[];
 	exhibition?: ExhibitionContent;
 }): { draftEx: ExhibitionContent; blobUrlMap: Record<string, string> } {
-	const slug = values.slug ?? '';
-	const url = values.url ?? '';
-	const venueCa = values.venueCa ?? '';
-	const venueEs = values.venueEs ?? '';
-	const venueEn = values.venueEn ?? '';
-	const titleCa = values.titleCa ?? '';
-	const titleEs = values.titleEs ?? '';
-	const titleEn = values.titleEn ?? '';
-	const descCa = values.descCa ?? '';
-	const descEs = values.descEs ?? '';
-	const descEn = values.descEn ?? '';
-	const metaCa = values.metaCa ?? '';
-	const metaEs = values.metaEs ?? '';
-	const metaEn = values.metaEn ?? '';
-
-	const fallbackTitle = titleCa.trim() || 'Nova exposició';
-	const resolvedSlug = exhibition?.slug ?? (slugifyClient(slug || fallbackTitle) || 'nova-exposicio');
+	const vCa = (values.venueCa ?? '').trim();
+	const tCa = (values.titleCa ?? '').trim();
+	const tEs = (values.titleEs ?? '').trim();
+	const tEn = (values.titleEn ?? '').trim();
+	const dCa = (values.descCa ?? '').trim();
+	const dEs = (values.descEs ?? '').trim();
+	const dEn = (values.descEn ?? '').trim();
+	const fallbackTitle = tCa || 'Nova exposició';
+	const resolvedSlug = exhibition?.slug ?? (slugifyClient((values.slug ?? '') || fallbackTitle) || 'nova-exposicio');
 	const blobs: Record<string, string> = {};
+
 	const draftImages =
 		photos.length > 0
 			? photos.map((p, idx) => {
 					const file = p.existing?.file ?? `exhibitions/${resolvedSlug}-${idx}`;
-					if (!p.existing || p.variants) {
-						blobs[file] = p.previewUrl;
-					}
+					if (!p.existing || p.variants) blobs[file] = p.previewUrl;
 					return {
 						file,
 						width: p.variants?.width ?? p.existing?.width ?? 1200,
@@ -104,42 +92,32 @@ export function buildExhibitionDraftPreview({
 						variants: p.variants ? undefined : p.existing?.variants,
 						alt: {
 							ca: p.alt.ca.trim() || fallbackTitle,
-							es: p.alt.es.trim() || titleEs.trim() || fallbackTitle,
-							en: p.alt.en.trim() || titleEn.trim() || fallbackTitle,
+							es: p.alt.es.trim() || tEs || fallbackTitle,
+							en: p.alt.en.trim() || tEn || fallbackTitle,
 						},
 					};
 				})
-			: [
-					(() => {
-						const file = `exhibitions/${resolvedSlug}-0`;
-						blobs[file] = EXHIBITION_DRAFT_PLACEHOLDER_SVG;
-						return { file, width: 1200, height: 800, alt: { ca: fallbackTitle, es: fallbackTitle, en: fallbackTitle } };
-					})(),
-				];
+			: [(() => {
+					const file = `exhibitions/${resolvedSlug}-0`;
+					blobs[file] = EXHIBITION_DRAFT_PLACEHOLDER_SVG;
+					return { file, width: 1200, height: 800, alt: { ca: fallbackTitle, es: fallbackTitle, en: fallbackTitle } };
+				})()];
 
 	const draftEx: ExhibitionContent = {
 		slug: resolvedSlug,
 		status: exhibition?.status ?? 'published',
-		url: url.trim() || undefined,
+		url: (values.url ?? '').trim() || undefined,
 		venue: {
-			ca: venueCa.trim() || 'Barcelona',
-			es: venueEs.trim() || venueCa.trim() || 'Barcelona',
-			en: venueEn.trim() || venueCa.trim() || 'Barcelona',
+			ca: vCa || 'Barcelona',
+			es: (values.venueEs ?? '').trim() || vCa || 'Barcelona',
+			en: (values.venueEn ?? '').trim() || vCa || 'Barcelona',
 		},
-		title: {
-			ca: fallbackTitle,
-			es: titleEs.trim() || fallbackTitle,
-			en: titleEn.trim() || fallbackTitle,
-		},
-		description: {
-			ca: descCa.trim() || fallbackTitle,
-			es: descEs.trim() || descCa.trim() || fallbackTitle,
-			en: descEn.trim() || descCa.trim() || fallbackTitle,
-		},
+		title: { ca: fallbackTitle, es: tEs || fallbackTitle, en: tEn || fallbackTitle },
+		description: { ca: dCa || fallbackTitle, es: dEs || dCa || fallbackTitle, en: dEn || dCa || fallbackTitle },
 		meta: {
-			ca: metaCa.trim() || descCa.trim().slice(0, 158),
-			es: metaEs.trim() || (descEs.trim() || descCa.trim()).slice(0, 158),
-			en: metaEn.trim() || (descEn.trim() || descCa.trim()).slice(0, 158),
+			ca: (values.metaCa ?? '').trim() || dCa.slice(0, 158),
+			es: (values.metaEs ?? '').trim() || (dEs || dCa).slice(0, 158),
+			en: (values.metaEn ?? '').trim() || (dEn || dCa).slice(0, 158),
 		},
 		images: draftImages,
 	};
@@ -188,11 +166,7 @@ export async function buildExhibitionPayload({
 		},
 		meta:
 			values.metaCa.trim() || values.metaEs.trim() || values.metaEn.trim()
-				? {
-						ca: values.metaCa.trim(),
-						es: values.metaEs.trim(),
-						en: values.metaEn.trim(),
-					}
+				? { ca: values.metaCa.trim(), es: values.metaEs.trim(), en: values.metaEn.trim() }
 				: undefined,
 		images,
 	};

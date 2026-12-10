@@ -14,12 +14,12 @@ import { ExhibitionsPanel } from '../features/exhibitions/exhibitions-panel';
 import { InquiriesPanel } from '../features/inquiries/inquiries-panel';
 import { PagesPanel } from '../features/pages/pages-panel';
 import { WorksPanel } from '../features/works/works-panel';
-import type { BackofficeTab } from '../lib/constants';
+import type { AdminTheme } from '../lib/theme';
+import type { BackofficeTab } from '../lib/utils';
 import { Badge } from '../ui/badge';
 import { Button, buttonVariants } from '../ui/button';
 import { Separator } from '../ui/separator';
 import { cn } from '../ui/utils';
-import type { AdminTheme } from './admin-theme';
 
 const NAV_ITEMS = [
 	{ key: 'works', label: 'Obra i Botiga', Icon: Layers },

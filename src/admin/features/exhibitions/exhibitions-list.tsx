@@ -2,7 +2,7 @@ import React from 'react';
 import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Pencil } from 'lucide-react';
 import type { ContentLifecycleStatus, ExhibitionContent } from '@/lib/content';
 import { previewImageSrc } from '../../lib/api';
-import { LIFECYCLE_LABELS } from '../../lib/constants';
+import { LIFECYCLE_LABELS } from '../../lib/utils';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
 import { Card } from '../../ui/card';

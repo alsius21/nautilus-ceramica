@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Crop, ImagePlus, Trash2 } from 'lucide-react';
+import { LOCALES } from '../../lib/utils';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
 import { SpellcheckField } from '../spellcheck/spellcheck-field';
@@ -149,33 +150,20 @@ export function ImageManager({
 								)}
 							</div>
 							<div className="grid grid-cols-1 @xl:grid-cols-3 gap-3">
-								<SpellcheckField
-									label="Alt (CA)"
-									locale="ca"
-									fieldKey={`images.${index}.alt.ca`}
-									value={photo.alt.ca}
-									onChange={(val) =>
-										onChange((curr) => curr.map((p) => (p.uid === photo.uid ? { ...p, alt: { ...p.alt, ca: val } } : p)))
-									}
-								/>
-								<SpellcheckField
-									label="Alt (ES)"
-									locale="es"
-									fieldKey={`images.${index}.alt.es`}
-									value={photo.alt.es}
-									onChange={(val) =>
-										onChange((curr) => curr.map((p) => (p.uid === photo.uid ? { ...p, alt: { ...p.alt, es: val } } : p)))
-									}
-								/>
-								<SpellcheckField
-									label="Alt (EN)"
-									locale="en"
-									fieldKey={`images.${index}.alt.en`}
-									value={photo.alt.en}
-									onChange={(val) =>
-										onChange((curr) => curr.map((p) => (p.uid === photo.uid ? { ...p, alt: { ...p.alt, en: val } } : p)))
-									}
-								/>
+								{LOCALES.map((code) => (
+									<SpellcheckField
+										key={code}
+										label={`Alt (${code.toUpperCase()})`}
+										locale={code}
+										fieldKey={`images.${index}.alt.${code}`}
+										value={photo.alt[code]}
+										onChange={(val) =>
+											onChange((curr) =>
+												curr.map((p) => (p.uid === photo.uid ? { ...p, alt: { ...p.alt, [code]: val } } : p)),
+											)
+										}
+									/>
+								))}
 							</div>
 							<div>
 								<Button variant="ghost" size="sm" onClick={() => openCrop(photo)}>

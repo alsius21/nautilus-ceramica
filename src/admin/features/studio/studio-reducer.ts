@@ -7,9 +7,9 @@ export type StudioOverlay =
 	| { kind: 'popover'; panel: 'kicker' | 'shop' | 'url' }
 	| { kind: 'photos' }
 	| { kind: 'details' };
-export type StudioSelection = { entityType: 'work' | 'exhibition'; id: string } | null;
+type StudioSelection = { entityType: 'work' | 'exhibition'; id: string } | null;
 
-export type StudioUiState = {
+type StudioUiState = {
 	viewport: PreviewViewport;
 	canvasMode: StudioCanvasMode;
 	showHidden: boolean;

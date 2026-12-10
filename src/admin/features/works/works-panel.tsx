@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { ContentLifecycleStatus, ShopStatus, WorkContent } from '@/lib/content';
-import { LIFECYCLE_LABELS, SHOP_STATUS_LABELS } from '../../lib/constants';
+import { LIFECYCLE_LABELS, SHOP_STATUS_LABELS } from '../../lib/utils';
 import {
 	useDeleteRedirectMutation,
 	usePatchWorkShopMutation,

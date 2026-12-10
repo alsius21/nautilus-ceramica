@@ -5,8 +5,8 @@ import type { SiteSnapshot } from '@/lib/content';
 import { getPublicSiteOrigin } from '../../lib/api';
 import { Card } from '../../ui/card';
 import { SegmentedControl, SegmentedOption } from '../../ui/segmented-control';
-import type { PreviewSyncPayload } from './preview-types';
-import { ViewportIcon } from './viewport-icon';
+import { ViewportIcon } from '../../ui/viewport-icon';
+import type { PreviewSyncPayload } from './preview-sync-store';
 
 export type PreviewRouteOption = {
 	label: string;

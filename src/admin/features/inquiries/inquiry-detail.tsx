@@ -1,6 +1,7 @@
 import React from 'react';
 import { ExternalLink, Mail, RotateCw, Trash2 } from 'lucide-react';
 import type { InquiryRecord } from '../../lib/api';
+import { INQUIRY_EMAIL_LABELS, INQUIRY_WORKFLOW_LABELS } from '../../lib/utils';
 import { Alert } from '../../ui/alert';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
@@ -9,7 +10,6 @@ import { Label } from '../../ui/label';
 import { NativeSelect } from '../../ui/native-select';
 import { Separator } from '../../ui/separator';
 import { Textarea } from '../../ui/textarea';
-import { EMAIL_STATUS_LABELS, WORKFLOW_LABELS } from './inquiry-constants';
 
 export function InquiryDetail({
 	selected,
@@ -52,7 +52,7 @@ export function InquiryDetail({
 								: selected.customerEmail}
 						</CardDescription>
 					</div>
-					<Badge variant={selected.emailStatus}>{EMAIL_STATUS_LABELS[selected.emailStatus]}</Badge>
+					<Badge variant={selected.emailStatus}>{INQUIRY_EMAIL_LABELS[selected.emailStatus]}</Badge>
 				</CardHeader>
 
 				<CardContent className="space-y-5">
@@ -97,8 +97,8 @@ export function InquiryDetail({
 								value={workflowDraft}
 								onChange={(e) => onChangeWorkflow(e.target.value as InquiryRecord['workflowStatus'])}
 							>
-								{(Object.keys(WORKFLOW_LABELS) as InquiryRecord['workflowStatus'][]).map((k) => (
-									<option key={k} value={k}>{WORKFLOW_LABELS[k]}</option>
+								{(Object.keys(INQUIRY_WORKFLOW_LABELS) as InquiryRecord['workflowStatus'][]).map((k) => (
+									<option key={k} value={k}>{INQUIRY_WORKFLOW_LABELS[k]}</option>
 								))}
 							</NativeSelect>
 						</label>
