@@ -8,6 +8,7 @@ import {
 	upsertExhibition,
 	upsertWork,
 } from '../../shared/d1-store.mjs';
+import { handleMediaUpload } from './media.mjs';
 
 const API_PREFIX = '/api/agent/v1';
 const MAX_BODY_BYTES = 1_000_000;
@@ -121,6 +122,18 @@ export async function handleAgentDraftRequest(request, env = {}) {
 	}
 
 	try {
+		const mediaParams = matchPath(pathname, `${API_PREFIX}/drafts/works/:id/media`);
+		if (mediaParams && method === 'POST') {
+			const existing = await getWorkAdmin(env.DB, mediaParams.id);
+			if (!existing) return json({ ok: false, error: 'work_not_found' }, 404);
+			if (existing.status !== 'draft') return json({ ok: false, error: 'only_existing_drafts_can_be_updated' }, 403);
+			const result = await handleMediaUpload(request, env, {
+				bundleHash: true,
+				validateTarget: ({ entityType, entityId }) => entityType === 'works' && entityId === mediaParams.id
+					? null : { status: 400, body: { ok: false, error: 'invalid_entity_target' } },
+			});
+			return json(result.body, result.status);
+		}
 		if (pathname === `${API_PREFIX}/drafts/works` && method === 'POST') {
 			const payload = validateDraftStatus(await readJson(request));
 			const work = await upsertWork(env.DB, payload, SERVICE_ACTOR, { isCreate: true });

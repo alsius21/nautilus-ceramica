@@ -40,7 +40,7 @@ async function readValidatedFile(entry, expectedKind, maxBytes, label) {
 	return bytes;
 }
 
-export async function handleMediaUpload(request, env = {}) {
+export async function handleMediaUpload(request, env = {}, { validateTarget, bundleHash = false } = {}) {
 	if (!env.MEDIA || typeof env.MEDIA.put !== 'function') {
 		return { status: 500, body: { ok: false, error: 'media_binding_missing' } };
 	}
@@ -61,6 +61,10 @@ export async function handleMediaUpload(request, env = {}) {
 
 	if (!VALID_ENTITY_TYPES.includes(entityType) || !VALID_ID_PATTERN.test(entityId)) {
 		return { status: 400, body: { ok: false, error: 'invalid_entity_target' } };
+	}
+	if (validateTarget) {
+		const rejected = await validateTarget({ entityType, entityId });
+		if (rejected) return rejected;
 	}
 	if (!Number.isInteger(width) || width <= 0 || width > 10000 || !Number.isInteger(height) || height <= 0 || height > 10000) {
 		return { status: 400, body: { ok: false, error: 'invalid_dimensions' } };
@@ -120,7 +124,10 @@ export async function handleMediaUpload(request, env = {}) {
 	}
 
 	const sha256 = await sha256Hex(fullBytes);
-	const hash12 = sha256.slice(0, 12);
+	// Include every variant in agent uploads so immutable URLs never overwrite a different bundle.
+	const bundleParts = [fullBytes, smallBytes, ogBytes, ...variantPayloads.map((item) => item.bytes)];
+	const bundleDigests = bundleHash ? await Promise.all(bundleParts.map((part) => part ? sha256Hex(part) : '')) : [];
+	const hash12 = bundleHash ? (await sha256Hex(new TextEncoder().encode(JSON.stringify([bundleDigests, variantSpecs])))).slice(0, 12) : sha256.slice(0, 12);
 	const file = `${entityType}/${entityId}/${hash12}`;
 	const r2Key = `${file}-full.webp`;
 	const smallR2Key = smallBytes ? `${file}-small.webp` : undefined;
