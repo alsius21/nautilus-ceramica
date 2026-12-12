@@ -7,6 +7,10 @@
 		{
 			"pattern": "admin.nautilusceramica.com",
 			"custom_domain": true
+		},
+		{
+			"pattern": "cms-api.nautilusceramica.com",
+			"custom_domain": true
 		}
 	],
 	"assets": {

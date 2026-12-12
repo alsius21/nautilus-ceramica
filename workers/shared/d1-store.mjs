@@ -446,7 +446,7 @@ export async function saveEditorialPage(db, pageKey, rawContent, actor = 'admin'
 	return { pageKey, content, updatedAt: now };
 }
 
-export async function saveEditorialPageDraft(db, pageKey, rawContent) {
+export async function saveEditorialPageDraft(db, pageKey, rawContent, actor = 'admin') {
 	if (!PAGE_KEYS.includes(pageKey)) failValidation(`Pàgina no editable: «${pageKey}».`, 404);
 	const content = validateEditorialPage(pageKey, rawContent);
 	const now = new Date().toISOString();
@@ -454,10 +454,12 @@ export async function saveEditorialPageDraft(db, pageKey, rawContent) {
 	if (!existing) {
 		throw new SchemaError(`No s’ha trobat la pàgina «${pageKey}».`, 404);
 	}
-	await db
-		.prepare('UPDATE editorial_pages SET draft_json = ?, draft_updated_at = ? WHERE page_key = ?')
-		.bind(JSON.stringify(content), now, pageKey)
-		.run();
+	await db.batch([
+		db.prepare('UPDATE editorial_pages SET draft_json = ?, draft_updated_at = ? WHERE page_key = ?').bind(JSON.stringify(content), now, pageKey),
+		db
+			.prepare('INSERT INTO editorial_draft_revisions (page_key, snapshot_json, actor, created_at) VALUES (?, ?, ?, ?)')
+			.bind(pageKey, JSON.stringify(content), actor, now),
+	]);
 	return { pageKey, draft: content, draftUpdatedAt: now };
 }
 
