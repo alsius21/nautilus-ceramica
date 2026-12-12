@@ -99,3 +99,43 @@ test('agent API is a separate, draft-only identity for works and editorial pages
 		db.close();
 	}
 });
+
+test('agent uploads are authenticated and restricted to the requested existing draft', async () => {
+	const db = await createMigratedTestDb(root);
+	const stored = new Map();
+	const env = { DB: db, LLM_CMS_API_TOKEN: token, MEDIA: { put: async (key, bytes) => stored.set(key, bytes) } };
+	const upload = (id, target, credential = token, variantByte = 1) => {
+		const form = new FormData();
+		form.set('entityType', 'works');
+		form.set('entityId', target);
+		form.set('width', '800');
+		form.set('height', '600');
+		form.set('full', new Blob([new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80])]), 'full.webp');
+		form.set('variantMeta', JSON.stringify([{ width: 360, height: 270 }]));
+		form.set('variant_360', new Blob([new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80, variantByte])]), 'small.webp');
+		return new Request(`https://cms-api.nautilusceramica.com/api/agent/v1/drafts/works/${id}/media`, {
+			method: 'POST', headers: { Authorization: `Bearer ${credential}` }, body: form,
+		});
+	};
+	try {
+		const create = await handleAdminRequest(request('/api/agent/v1/drafts/works', { method: 'POST', body: {
+			id: 'agent-image-test', title: { ca: 'Prova', es: 'Prueba', en: 'Test' }, description: { ca: 'Peça de prova.' }, images: [],
+		} }), env);
+		assert.equal(create.status, 201);
+		assert.equal((await handleAdminRequest(upload('agent-image-test', 'agent-image-test', 'wrong'), env)).status, 401);
+		assert.equal((await handleAdminRequest(upload('missing', 'missing'), env)).status, 404);
+		assert.equal((await handleAdminRequest(upload('plat-de-taller', 'plat-de-taller'), env)).status, 403);
+		assert.equal((await handleAdminRequest(upload('agent-image-test', 'plat-de-taller'), env)).status, 400);
+		assert.equal(stored.size, 0);
+		const first = await handleAdminRequest(upload('agent-image-test', 'agent-image-test'), env);
+		assert.equal(first.status, 201);
+		const image = (await first.json()).image;
+		assert.equal(stored.size, 2);
+		const retry = await handleAdminRequest(upload('agent-image-test', 'agent-image-test'), env);
+		assert.equal((await retry.json()).image.r2Key, image.r2Key);
+		const changed = await handleAdminRequest(upload('agent-image-test', 'agent-image-test', token, 2), env);
+		assert.notEqual((await changed.json()).image.r2Key, image.r2Key);
+	} finally {
+		db.close();
+	}
+});
